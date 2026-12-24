@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Ultra-Low-Wattage Cinema & Hardware PlayReady SL3000 Player for Windows")]
 [assembly: AssemblyProduct("StreamLite")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 StreamLite Contributors (MIT License)")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 
 namespace StreamLite
 {
@@ -1150,15 +1150,42 @@ namespace StreamLite
         static readonly string[] DrmDockHosts = new[] { "netflix.com", "primevideo.com", "hotstar.com", "tv.apple.com", "jiocinema.com", "disneyplus.com" };
         static readonly string[] AdUrlPatterns = new[]
         {
-            "*://*.doubleclick.net/*", "*://*.googlesyndication.com/*", "*://*.googleadservices.com/*",
+            "*://doubleclick.net/*", "*://*.doubleclick.net/*",
+            "*://googlesyndication.com/*", "*://*.googlesyndication.com/*",
+            "*://googleadservices.com/*", "*://*.googleadservices.com/*",
             "*://adservice.google.com/*", "*://adservice.google.co.in/*",
-            "*://*.amazon-adsystem.com/*", "*://*.scorecardresearch.com/*", "*://*.moatads.com/*",
-            "*://*.taboola.com/*", "*://*.outbrain.com/*", "*://*.criteo.com/*"
+            "*://*.youtube.com/pagead/*", "*://*.youtube.com/api/stats/ads*",
+            "*://*.youtube.com/ptracking*", "*://*.youtube.com/get_midroll_*",
+            "*://*.youtube.com/pcs/activeview*", "*://*.youtube.com/youtubei/v1/log_event*",
+            "*://*.youtube-nocookie.com/pagead/*", "*://*.youtube-nocookie.com/api/stats/ads*",
+            "*://*.2mdn.net/*", "*://*.amazon-adsystem.com/*", "*://*.scorecardresearch.com/*",
+            "*://*.moatads.com/*", "*://*.taboola.com/*", "*://*.outbrain.com/*", "*://*.criteo.com/*",
+            "*://*.pubmatic.com/*", "*://*.rubiconproject.com/*", "*://*.openx.net/*",
+            "*://*.adnxs.com/*", "*://*.casalemedia.com/*", "*://*.doubleverify.com/*",
+            "*://*.adsafeprotected.com/*", "*://*.imrworldwide.com/*", "*://*.quantserve.com/*",
+            "*://*.adform.net/*", "*://*.smartadserver.com/*", "*://*.advertising.com/*",
+            "*://*.adsrvr.org/*", "*://*.demdex.net/*", "*://*.omtrdc.net/*",
+            "*://*.popads.net/*", "*://*.popcash.net/*", "*://*.propellerads.com/*",
+            "*://*.adsterra.com/*", "*://*.exoclick.com/*"
         };
+
+        static bool IsAdPopupUri(string uri)
+        {
+            if (string.IsNullOrEmpty(uri)) return true;
+            string u = uri.ToLowerInvariant();
+            string[] bad = new[] {
+                "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.",
+                "taboola.com", "outbrain.com", "criteo.com", "popads.net", "popcash.net",
+                "propellerads.com", "adsterra.com", "exoclick.com", "adnxs.com", "pubmatic.com",
+                "rubiconproject.com", "openx.net", "/pagead/", "/ptracking", "amazon-adsystem.com"
+            };
+            for (int i = 0; i < bad.Length; i++) if (u.Contains(bad[i])) return true;
+            return false;
+        }
 
         const string PureQualityAndProbeTemplate = @"
 (function() {
-  const CFG = { pureDrm: __PURE_DRM__, qualityTarget: '__QUALITY_TARGET__', audioOnly: __AUDIO_ONLY__ };
+  const CFG = { pureDrm: __PURE_DRM__, qualityTarget: '__QUALITY_TARGET__', audioOnly: __AUDIO_ONLY__, shieldOn: __SHIELD_ON__ };
   window.__slCfg = CFG;
   window.__slDiag = window.__slDiag || { activeKeySystem: CFG.pureDrm ? 'Pure Mode' : 'Waiting...', robustness: '-' };
 
@@ -1178,28 +1205,231 @@ namespace StreamLite
     } catch(_) {}
   }
 
-  function applyAudioOnlyStyle() {
-    const id = 'streamlite-audio-only';
-    let el = document.getElementById(id);
-    if (window.__slCfg && window.__slCfg.audioOnly && /(^|\.)youtube\.com$/i.test(location.hostname)) {
-      if (!el) {
-        el = document.createElement('style');
-        el.id = id;
-        el.textContent = 'video { opacity: 0.02 !important; } .html5-video-player { background: #0a0d13 !important; } .html5-video-player::after { content: ""AUDIO-ONLY ECO MODE · Lowest Watt""; position: absolute; inset: 0; display: grid; place-items: center; color: #34d399; font: 600 15px Segoe UI, sans-serif; letter-spacing: 0.08em; pointer-events: none; }';
-        (document.head || document.documentElement).appendChild(el);
-      }
-    } else if (el) el.remove();
+  function injectCss(id, cssText, enabled) {
+    const existing = document.getElementById(id);
+    if (!enabled) { if (existing) existing.remove(); return; }
+    if (existing) { if (existing.textContent !== cssText) existing.textContent = cssText; return; }
+    const target = document.head || document.documentElement;
+    if (!target) return;
+    const el = document.createElement('style');
+    el.id = id;
+    el.textContent = cssText;
+    target.appendChild(el);
   }
 
-  if (/(^|\.)youtube\.com$/i.test(location.hostname)) {
-    try {
-      const style = document.createElement('style');
-      style.id = 'streamlite-eco-yt';
-      style.textContent = '#cinematics,#cinematics-container,ytd-watch-flexy #cinematics,ytd-video-preview,#video-preview-container,ytd-moving-thumbnail-renderer,ytd-display-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-ad-slot-renderer,.ytp-ad-overlay-container,#masthead-ad,ytd-banner-promo-renderer,ytd-mealbar-promo-renderer,.ytd-statement-banner-renderer{display:none!important}';
-      (document.head || document.documentElement).appendChild(style);
+  function applyAudioOnlyStyle() {
+    const isYt = /(^|\.)youtube\.com$/i.test(location.hostname);
+    injectCss(
+      'streamlite-audio-only',
+      'video { opacity: 0.02 !important; } .html5-video-player { background: #0a0d13 !important; } .html5-video-player::after { content: ""AUDIO-ONLY ECO MODE · Lowest Watt""; position: absolute; inset: 0; display: grid; place-items: center; color: #34d399; font: 600 15px Segoe UI, sans-serif; letter-spacing: 0.08em; pointer-events: none; }',
+      isYt && !!(window.__slCfg && window.__slCfg.audioOnly)
+    );
+  }
+
+  const AD_DROP_KEYS = {
+    adPlacements: 1, playerAds: 1, adSlots: 1, adBreakHeartbeatParams: 1,
+    adSafetyReason: 1, adInfoRenderer: 1, bkaEnforcementMessageViewModel: 1
+  };
+  const AD_ITEM_KEYS = [
+    'adSlotRenderer', 'promotedSparklesWebRenderer', 'promotedSparklesTextSearchRenderer',
+    'promotedVideoRenderer', 'compactPromotedVideoRenderer', 'compactPromotedItemRenderer',
+    'displayAdRenderer', 'bannerPromoRenderer', 'mealbarPromoRenderer', 'statementBannerRenderer',
+    'brandVideoSingletonRenderer', 'actionCompanionAdRenderer', 'inFeedAdLayoutRenderer',
+    'feedAdMetadataViewModel', 'searchPyvRenderer', 'playerLegacyDesktopWatchAdsRenderer'
+  ];
+
+  function isAdItem(v) {
+    if (!v || typeof v !== 'object') return false;
+    for (let i = 0; i < AD_ITEM_KEYS.length; i++) {
+      if (Object.prototype.hasOwnProperty.call(v, AD_ITEM_KEYS[i])) return true;
+    }
+    const content = v.richItemRenderer && v.richItemRenderer.content;
+    if (content && typeof content === 'object') {
+      for (let j = 0; j < AD_ITEM_KEYS.length; j++) {
+        if (Object.prototype.hasOwnProperty.call(content, AD_ITEM_KEYS[j])) return true;
+      }
+    }
+    return false;
+  }
+
+  function pruneYt(node, depth, seen) {
+    if (!node || typeof node !== 'object' || depth > 24) return node;
+    if (!seen) seen = new WeakSet();
+    if (seen.has(node)) return node;
+    seen.add(node);
+    if (Array.isArray(node)) {
+      let write = 0;
+      for (let i = 0; i < node.length; i++) {
+        const item = node[i];
+        if (!isAdItem(item)) {
+          pruneYt(item, depth + 1, seen);
+          node[write++] = item;
+        }
+      }
+      node.length = write;
+      return node;
+    }
+    const keys = Object.keys(node);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (AD_DROP_KEYS[k]) {
+        if (Array.isArray(node[k])) node[k] = [];
+        else delete node[k];
+      } else {
+        const child = node[k];
+        if (child && typeof child === 'object') pruneYt(child, depth + 1, seen);
+      }
+    }
+    return node;
+  }
+
+  window.__slPruneYt = pruneYt;
+
+  const isYtHost = /(^|\.)(youtube|youtube-nocookie)\.com$/i.test(location.hostname);
+  const isTwitchHost = /(^|\.)twitch\.tv$/i.test(location.hostname);
+
+  if (isYtHost) {
+    // Hook ytInitialPlayerResponse and ytInitialData before inline YouTube boot scripts set them.
+    ['ytInitialPlayerResponse', 'ytInitialData'].forEach(prop => {
+      try {
+        let store = window[prop];
+        if (store && typeof store === 'object' && window.__slCfg.shieldOn) pruneYt(store, 0);
+        Object.defineProperty(window, prop, {
+          configurable: true,
+          enumerable: true,
+          get() { return store; },
+          set(v) {
+            if (v && typeof v === 'object' && window.__slCfg && window.__slCfg.shieldOn) {
+              try { pruneYt(v, 0); } catch(_) {}
+            }
+            store = v;
+          }
+        });
+      } catch(_) {}
+    });
+
+    if (typeof window.fetch === 'function' && !window.__slFetchHooked) {
+      window.__slFetchHooked = true;
+      const origFetch = window.fetch.bind(window);
+      window.fetch = async function(input, init) {
+        const resp = await origFetch(input, init);
+        try {
+          if (!(window.__slCfg && window.__slCfg.shieldOn)) return resp;
+          const url = typeof input === 'string' ? input : (input && input.url) || '';
+          if (!url || url.indexOf('/youtubei/v1/') === -1) return resp;
+          if (!/(player|next|browse|search|reel_watch_sequence)/i.test(url)) return resp;
+          const cloned = resp.clone();
+          const txt = await cloned.text();
+          if (!txt || (txt.indexOf('adPlacements') === -1 && txt.indexOf('playerAds') === -1 && txt.indexOf('adSlots') === -1 && txt.indexOf('adSlotRenderer') === -1 && txt.indexOf('bkaEnforcement') === -1))
+            return resp;
+          const parsed = JSON.parse(txt);
+          pruneYt(parsed, 0);
+          return new Response(JSON.stringify(parsed), { status: resp.status, statusText: resp.statusText, headers: resp.headers });
+        } catch(_) {
+          return resp;
+        }
+      };
+    }
+
+    if (!JSON.__slParseHooked) {
+      JSON.__slParseHooked = true;
+      const origParse = JSON.parse;
+      JSON.parse = function(text, reviver) {
+        const parsed = origParse.call(this, text, reviver);
+        try {
+          if (window.__slCfg && window.__slCfg.shieldOn && typeof text === 'string' && text.length > 80 && parsed && typeof parsed === 'object') {
+            if (text.indexOf('""adPlacements""') !== -1 || text.indexOf('""playerAds""') !== -1 || text.indexOf('""adSlots""') !== -1 || text.indexOf('""adSlotRenderer""') !== -1) {
+              pruneYt(parsed, 0);
+            }
+          }
+        } catch(_) {}
+        return parsed;
+      };
+    }
+
+    function applyYtStyles() {
+      const shield = !!(window.__slCfg && window.__slCfg.shieldOn);
+      injectCss(
+        'streamlite-eco-yt',
+        '#cinematics,#cinematics-container,ytd-watch-flexy #cinematics,ytd-video-preview,#video-preview-container,ytd-moving-thumbnail-renderer{display:none!important}',
+        true
+      );
+      injectCss(
+        'streamlite-shield-yt',
+        'ytd-display-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-sparkles-text-search-renderer,ytd-promoted-video-renderer,ytd-compact-promoted-video-renderer,ytd-compact-promoted-item-renderer,ytd-ad-slot-renderer,ytd-in-feed-ad-layout-renderer,ytd-banner-promo-renderer,ytd-mealbar-promo-renderer,yt-mealbar-promo-renderer,ytd-statement-banner-renderer,.ytd-statement-banner-renderer,#masthead-ad,.ytp-ad-module,.ytp-ad-overlay-container,.ytp-ad-progress-list,#player-ads,ytd-merch-shelf-renderer,ytd-engagement-panel-section-list-renderer[target-id=""engagement-panel-ads""],ytd-reel-video-renderer:has(ytd-ad-slot-renderer),ytd-rich-item-renderer:has(ytd-ad-slot-renderer),ytd-popup-container tp-yt-paper-dialog:has(ytd-enforcement-message-view-model),tp-yt-iron-overlay-backdrop:has(~ tp-yt-paper-dialog ytd-enforcement-message-view-model){display:none!important}',
+        shield
+      );
+      applyAudioOnlyStyle();
       try { localStorage.setItem('yt.autonav::autonav_disabled', 'true'); } catch(_) {}
-    } catch(_) {}
-    applyAudioOnlyStyle();
+    }
+
+    function handleYtAdState() {
+      if (!(window.__slCfg && window.__slCfg.shieldOn)) {
+        if (window.__slInAd) {
+          window.__slInAd = false;
+          const vOff = document.querySelector('video');
+          if (vOff) { try { vOff.playbackRate = 1; vOff.muted = !!window.__slWasMuted; } catch(_) {} }
+        }
+        return;
+      }
+      const p = document.getElementById('movie_player') || document.getElementById('shorts-player') || document.querySelector('.html5-video-player');
+      const v = (p && p.querySelector('video')) || document.querySelector('video');
+      if (p && v) {
+        const isAd = p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting') || !!p.querySelector('.ytp-ad-player-overlay-layout,.ytp-ad-player-overlay,.ytp-ad-simple-ad-badge');
+        if (isAd) {
+          if (!window.__slInAd) {
+            window.__slInAd = true;
+            window.__slWasMuted = v.muted;
+          }
+          v.muted = true;
+          const skips = document.querySelectorAll('.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button__text,button[id^=""skip-button""]');
+          for (let i = 0; i < skips.length; i++) {
+            try { skips[i].click(); } catch(_) {}
+          }
+          if (isFinite(v.duration) && v.duration > 0.2 && v.currentTime < v.duration - 0.12) {
+            try {
+              v.playbackRate = 16;
+              v.currentTime = Math.max(0, v.duration - 0.08);
+            } catch(_) {}
+          }
+        } else if (window.__slInAd) {
+          window.__slInAd = false;
+          try {
+            v.playbackRate = 1;
+            v.muted = !!window.__slWasMuted;
+          } catch(_) {}
+        }
+      }
+      const enf = document.querySelector('ytd-enforcement-message-view-model');
+      if (enf) {
+        try {
+          const dlg = enf.closest('tp-yt-paper-dialog');
+          if (dlg) dlg.remove();
+          document.querySelectorAll('tp-yt-iron-overlay-backdrop').forEach(b => b.remove());
+          if (v && v.paused && p && p.playVideo) p.playVideo();
+        } catch(_) {}
+      }
+    }
+
+    let watchedPlayer = null;
+    let playerObs = null;
+    function attachPlayerObserver() {
+      applyYtStyles();
+      const p = document.getElementById('movie_player') || document.getElementById('shorts-player') || document.querySelector('.html5-video-player');
+      if (p && p !== watchedPlayer) {
+        watchedPlayer = p;
+        if (playerObs) playerObs.disconnect();
+        playerObs = new MutationObserver(() => handleYtAdState());
+        playerObs.observe(p, { attributes: true, attributeFilter: ['class'] });
+        handleYtAdState();
+      }
+    }
+
+    applyYtStyles();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', attachPlayerObserver, { once: true });
+    }
+    window.addEventListener('yt-navigate-finish', attachPlayerObserver);
 
     const targetMap = {
       Max: ['highres', 'hd2160', 'hd1440', 'hd1080'],
@@ -1210,17 +1440,11 @@ namespace StreamLite
     let lastVidId = '', lastCap = '';
     setInterval(() => {
       try {
+        attachPlayerObserver();
+        handleYtAdState();
         const p = document.getElementById('movie_player');
-        const v = document.querySelector('video');
-        if (!p || !v) return;
-        if (p.classList.contains('ad-showing')) {
-          const skip = document.querySelector('.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern');
-          if (skip) { skip.click(); return; }
-          const hasAdText = !!p.querySelector('.ytp-ad-player-overlay-instream-info,.ytp-ad-text,.ytp-ad-duration-remaining');
-          if (hasAdText && v.readyState >= 2 && isFinite(v.duration) && v.duration > 1 && v.duration <= 95 && v.currentTime < v.duration - 0.5)
-            v.currentTime = v.duration;
-          return;
-        }
+        const v = (p && p.querySelector('video')) || document.querySelector('video');
+        if (!p || !v || p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting')) return;
         const cap = window.__slCfg.audioOnly ? 'Tiny' : window.__slCfg.qualityTarget;
         if (cap === 'Auto' || !targetMap[cap] || v.readyState < 2) return;
         const vidId = (new URLSearchParams(location.search).get('v')) || location.pathname;
@@ -1236,8 +1460,44 @@ namespace StreamLite
           }
         }
       } catch(_) {}
-    }, 1200);
+    }, 450);
+
+    window.__slSetShieldYt = applyYtStyles;
+  } else if (isTwitchHost) {
+    function applyTwitchShield() {
+      const shield = !!(window.__slCfg && window.__slCfg.shieldOn);
+      injectCss('streamlite-shield-tw', '[data-a-target=""video-ad-label""],[data-test-selector=""ad-banner-default-text""],.stream-display-ad{display:none!important}', shield);
+      if (!shield) {
+        if (window.__slTwAd) {
+          window.__slTwAd = false;
+          const v = document.querySelector('video');
+          if (v) try { v.muted = !!window.__slTwWasMuted; } catch(_) {}
+        }
+        return;
+      }
+      const adEl = document.querySelector('[data-a-target=""video-ad-label""],[data-a-target=""video-ad-countdown""]');
+      const v = document.querySelector('video');
+      if (adEl && v) {
+        if (!window.__slTwAd) {
+          window.__slTwAd = true;
+          window.__slTwWasMuted = v.muted;
+        }
+        v.muted = true;
+      } else if (window.__slTwAd && v) {
+        window.__slTwAd = false;
+        try { v.muted = !!window.__slTwWasMuted; } catch(_) {}
+      }
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyTwitchShield, { once: true });
+    setInterval(() => { try { applyTwitchShield(); } catch(_) {} }, 600);
+    window.__slSetShieldTw = applyTwitchShield;
   }
+
+  window.__slSetShield = function(on) {
+    window.__slCfg.shieldOn = !!on;
+    if (window.__slSetShieldYt) window.__slSetShieldYt();
+    if (window.__slSetShieldTw) window.__slSetShieldTw();
+  };
 
   window.__slSetQualityTarget = function(cap, audioOnly) {
     window.__slCfg.qualityTarget = cap;
@@ -1507,7 +1767,7 @@ namespace StreamLite
             _menu.CyclePower += () => { _settings.Power = (PowerMode)(((int)_settings.Power + 1) % 3); _settings.Save(); SyncPowerPolicy(); RefreshMenuText(false); };
             _menu.CycleQuality += () => { _settings.Quality = (QualityMode)(((int)_settings.Quality + 1) % 5); _settings.Save(); PushQualityTargetToPage(); RefreshMenuText(false); };
             _menu.ToggleAudioOnly += () => { _settings.AudioOnly = !_settings.AudioOnly; _settings.Save(); PushQualityTargetToPage(); RefreshMenuText(false); };
-            _menu.ToggleShield += () => { _settings.ShieldOn = !_settings.ShieldOn; _settings.Save(); RefreshMenuText(false); };
+            _menu.ToggleShield += () => { _settings.ShieldOn = !_settings.ShieldOn; _settings.Save(); PushShieldToPage(); RefreshMenuText(false); };
             _menu.ToggleAuto60Hz += () => { _settings.Auto60HzOnBattery = !_settings.Auto60HzOnBattery; _settings.Save(); ApplyAutoRefreshPolicy(); RefreshMenuText(false); };
             _menu.ToggleAutoDock += () => { _settings.AutoDockDrm = !_settings.AutoDockDrm; _settings.Save(); RefreshMenuText(false); };
             _menu.TogglePureDrm += () => { _settings.PureDrm = !_settings.PureDrm; _settings.Save(); RefreshMenuText(false); };
@@ -1689,6 +1949,12 @@ namespace StreamLite
         {
             if (!_isDockedMode && _wv != null && _wv.CoreWebView2 != null)
                 try { _wv.CoreWebView2.ExecuteScriptAsync("if(window.__slSetQualityTarget) window.__slSetQualityTarget('" + EffectiveQualityTarget() + "', " + (_settings.AudioOnly ? "true" : "false") + ");"); } catch { }
+        }
+
+        void PushShieldToPage()
+        {
+            if (!_isDockedMode && _wv != null && _wv.CoreWebView2 != null)
+                try { _wv.CoreWebView2.ExecuteScriptAsync("if(window.__slSetShield) window.__slSetShield(" + (_settings.ShieldOn ? "true" : "false") + ");"); } catch { }
         }
 
         static bool IsOnScreen(int x, int y) { foreach (var scr in Screen.AllScreens) if (scr.WorkingArea.Contains(x + 60, y + 40)) return true; return false; }
@@ -2060,18 +2326,43 @@ namespace StreamLite
                 string script = PureQualityAndProbeTemplate
                     .Replace("__PURE_DRM__", _settings.PureDrm ? "true" : "false")
                     .Replace("__QUALITY_TARGET__", EffectiveQualityTarget())
-                    .Replace("__AUDIO_ONLY__", _settings.AudioOnly ? "true" : "false");
+                    .Replace("__AUDIO_ONLY__", _settings.AudioOnly ? "true" : "false")
+                    .Replace("__SHIELD_ON__", _settings.ShieldOn ? "true" : "false");
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(script);
 
                 for (int i = 0; i < AdUrlPatterns.Length; i++) cw.AddWebResourceRequestedFilter(AdUrlPatterns[i], CoreWebView2WebResourceContext.All);
-                cw.WebResourceRequested += (s, args) => { if (_settings.ShieldOn) args.Response = env.CreateWebResourceResponse(new MemoryStream(new byte[0]), 204, "No Content", ""); };
+                cw.WebResourceRequested += (s, args) =>
+                {
+                    if (!_settings.ShieldOn) return;
+                    if (args.ResourceContext == CoreWebView2WebResourceContext.Script)
+                    {
+                        args.Response = env.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes("/* blocked by StreamLite */")), 200, "OK", "Content-Type: application/javascript; charset=utf-8");
+                    }
+                    else
+                    {
+                        string reqUri = args.Request != null ? (args.Request.Uri ?? "") : "";
+                        bool isJsonApi = reqUri.IndexOf("/youtubei/v1/log_event", StringComparison.OrdinalIgnoreCase) >= 0
+                            || reqUri.IndexOf("/api/stats/", StringComparison.OrdinalIgnoreCase) >= 0
+                            || reqUri.IndexOf("/get_midroll_", StringComparison.OrdinalIgnoreCase) >= 0
+                            || reqUri.IndexOf("/ptracking", StringComparison.OrdinalIgnoreCase) >= 0;
+                        if (isJsonApi)
+                            args.Response = env.CreateWebResourceResponse(new MemoryStream(new byte[] { (byte)'{', (byte)'}' }), 200, "OK", "Content-Type: application/json; charset=utf-8");
+                        else
+                            args.Response = env.CreateWebResourceResponse(new MemoryStream(new byte[0]), 204, "No Content", "");
+                    }
+                };
 
                 var verifyTcs = !string.IsNullOrEmpty(_verifyPath) ? new TaskCompletionSource<string>() : null;
                 cw.WebMessageReceived += (ws, we) => { try { string raw = we.TryGetWebMessageAsString(); if (verifyTcs != null) verifyTcs.TrySetResult(raw); BeginInvoke(new Action(() => ParseStatJson(raw))); } catch { } };
                 cw.SourceChanged += (s, e) => { if (!IsDisposed && !_isDockedMode) BeginInvoke(new Action(() => { _currentUrl = cw.Source; _bar.ActiveService = DetectServiceName(_currentUrl); SyncMpvPillVisibility(); _bar.Invalidate(); })); };
                 cw.DocumentTitleChanged += (s, e) => { if (!IsDisposed && !_isDockedMode) BeginInvoke(new Action(() => Text = string.IsNullOrEmpty(cw.DocumentTitle) ? "StreamLite" : cw.DocumentTitle + " · StreamLite")); };
                 cw.ContainsFullScreenElementChanged += (s, e) => { if (!IsDisposed && !_isDockedMode) BeginInvoke(new Action(() => { if (cw.ContainsFullScreenElement != _fullScreen) ToggleFullscreen(); })); };
-                cw.NewWindowRequested += (s, e) => { e.Handled = true; if (!string.IsNullOrEmpty(e.Uri)) BeginInvoke(new Action(async () => await NavigateSmartAsync(e.Uri))); };
+                cw.NewWindowRequested += (s, e) =>
+                {
+                    e.Handled = true;
+                    if (_settings.ShieldOn && (!e.IsUserInitiated || IsAdPopupUri(e.Uri))) return;
+                    if (!string.IsNullOrEmpty(e.Uri)) BeginInvoke(new Action(async () => await NavigateSmartAsync(e.Uri)));
+                };
 
                 cw.Navigate(startUrl);
                 await Task.Delay(700);

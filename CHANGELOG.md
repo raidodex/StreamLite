@@ -3,6 +3,15 @@
 All notable changes to **StreamLite** are documented in this file.
 Releases are published at https://github.com/raidodex/StreamLite/releases.
 
+## [1.0.1] - 2026-12-25
+
+Reliable multi-layer ad-free engine update for `WebView2` playback across YouTube, Twitch, and open streaming sites.
+
+- **YouTube Player JSON & SPA Ad-Slot Pruning:** Added `document_start` property traps (`ytInitialPlayerResponse`, `ytInitialData`), `/youtubei/v1/` `fetch` interception, and guarded `JSON.parse` sanitization to strip `adPlacements`, `playerAds`, `adSlots`, `adBreakHeartbeatParams`, `bkaEnforcementMessageViewModel`, and sponsored home/feed/Shorts `adSlotRenderer` cards before playback starts.
+- **Event-Driven Instant Mute & Ad Fast-Skip:** Replaced sluggish 1.2s polling with a `MutationObserver` on `#movie_player` (`class`) plus `yt-navigate-finish` listeners that mute audio on millisecond zero, click skip buttons immediately, fast-seek unskippable video ads regardless of length, dismiss anti-adblock modals, and restore user mute + `1.0x` playback rate when real content resumes.
+- **MIME-Safe Network Blocking & Popup Shield:** Expanded `AdUrlPatterns` (YouTube `/pagead/`, `/api/stats/ads`, `/ptracking`, `/get_midroll_`, plus programmatic video ad hosts), returned `200 OK` script/JSON stubs instead of error-inducing `204` responses, blocked ad/uninitiated `NewWindowRequested` popup hijacks, and wired live `ShieldOn` menu toggling via `__slSetShield`.
+- **Twitch Ad Mute & Banner Hiding:** Automatically hides Twitch ad banners and mutes audio during stitched pre-roll/mid-roll ad breaks inside `WebView2`, restoring volume cleanly once real streams resume.
+
 ## [1.0.0] - 2026-12-24
 
 Initial public release of **StreamLite**, an ultra-low-wattage dual-engine cinema shell for Windows 10/11 x64 (`MIT License`).
