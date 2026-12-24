@@ -3,9 +3,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/raidodex/StreamLite/releases"><img src="https://img.shields.io/badge/Release-v1.0.1-38bdf8?style=for-the-badge" alt="StreamLite v1.0.1"></a>
+  <a href="https://github.com/raidodex/StreamLite/releases"><img src="https://img.shields.io/badge/Release-v1.1.0-38bdf8?style=for-the-badge" alt="StreamLite v1.1.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-34d399?style=for-the-badge" alt="MIT License"></a>
-  <a href="https://github.com/raidodex/StreamLite/releases"><img src="https://img.shields.io/badge/EXE-306.5%20KB%20x64-38bdf8?style=for-the-badge" alt="306.5 KB EXE"></a>
+  <a href="https://github.com/raidodex/StreamLite/releases"><img src="https://img.shields.io/badge/EXE-314.5%20KB%20x64-38bdf8?style=for-the-badge" alt="314.5 KB EXE"></a>
   <img src="https://img.shields.io/badge/DRM-PlayReady%20SL3000-34d399?style=for-the-badge" alt="PlayReady SL3000">
   <img src="https://img.shields.io/badge/dGPU_Guard-D3cold%200W-22d3ee?style=for-the-badge" alt="iGPU LUID Lock">
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-64748b?style=for-the-badge" alt="Windows 10/11 x64">
@@ -17,7 +17,7 @@
 
 Full desktop browsers keep extensions, sidebars, background updaters, ambient lighting shaders (`#cinematics`), and Vulkan ICD device probes running while you just want to watch a show unplugged. On hybrid laptops, a single Vulkan or multi-GPU probe can wake a sleeping discrete GPU out of `D3cold` and burn extra battery watts for hours. At the same time, vanilla embedded wrappers struggle with strict hardware DRM checks (`PlayReady SL3000` + `HDCP 2.2`) or break multi-plane overlays (`MPO`) when reparented with `SetParent`.
 
-**StreamLite** is a tiny single-file C# (`306.5 KB` EXE) Windows cinema shell that enforces **one active engine at a time**, locks rendering onto your **integrated GPU via DXGI Adapter LUID**, strips YouTube ads and ambient GPU shaders cleanly, offers a **1-click handoff to native `mpv` (`hwdec=d3d11va`)**, and seamlessly switches DRM-protected platforms (`Netflix`, `Prime Video`, `Hotstar`, `Apple TV+`) to a **flush-docked chromeless `msedge --app=` surface** (`GWL_HWNDPARENT`, zero `SetParent`) while completely disposing WebView2.
+**StreamLite** is a tiny single-file C# (`314.5 KB` EXE) Windows cinema shell that enforces **one active engine at a time**, locks rendering onto your **integrated GPU via DXGI Adapter LUID**, strips YouTube ads and ambient GPU shaders cleanly, offers a **1-click handoff to native `mpv` (`hwdec=d3d11va`)**, and seamlessly switches DRM-protected platforms (`Netflix`, `Prime Video`, `Hotstar`, `Apple TV+`) to a **flush-docked chromeless `msedge --app=` surface** (`GWL_HWNDPARENT`, zero `SetParent`) while completely disposing WebView2.
 
 Zero DRM bypasses. Zero spoofing. Zero kernel drivers. Built strictly for low power and maximum video fidelity.
 
@@ -72,16 +72,16 @@ Zero DRM bypasses. Zero spoofing. Zero kernel drivers. Built strictly for low po
 
 ## Download, Checksums & Build From Source
 
-### Portable Release (`v1.0.1`)
+### Portable Release (`v1.1.0`)
 | Artifact | Size | SHA-256 | VirusTotal |
 | :--- | :--- | :--- | :--- |
-| `StreamLite-v1.0.1-win-x64.zip` | **`501.7 KB`** (`513,774 bytes`) | `0A3680F2A7A5EE5B07C4A5473AB796DAF2A5AFB22CEE7F8FABA76A896D77128A` | [Inspect on VirusTotal](https://www.virustotal.com/gui/file/0a3680f2a7a5ee5b07c4a5473ab796daf2a5afb22cee7f8faba76a896d77128a) |
-| `StreamLite.exe` | **`306.5 KB`** (`313,856 bytes`) | `743950AA019499F8E82E4B02FDAEE9155BE92B3250C23E1E5725CB78E3ADA162` | [Inspect on VirusTotal](https://www.virustotal.com/gui/file/743950aa019499f8e82e4b02fdaee9155be92b3250c23e1e5725cb78e3ada162) |
+| `StreamLite-v1.1.0-win-x64.zip` | **`504.7 KB`** (`516,780 bytes`) | `FCAB28DEEDCB81211DF9DABC34F90C38DA11891A3F2CDB2326C998166E840C7A` | [Inspect on VirusTotal](https://www.virustotal.com/gui/file/fcab28deedcb81211df9dabc34f90c38da11891a3f2cdb2326c998166e840c7a) |
+| `StreamLite.exe` | **`314.5 KB`** (`322,048 bytes`) | `BDF9B7E6A0997C3A67C770ACC8466951BFAEED5EC595290D65B2909EB252C217` | [Inspect on VirusTotal](https://www.virustotal.com/gui/file/bdf9b7e6a0997c3a67c770acc8466951bfaeed5ec595290d65b2909eb252c217) |
 
 *(Includes [SECURITY.md](SECURITY.md) transparency notes and [CHANGELOG.md](CHANGELOG.md) history.)*
 
 ### Quick Install
-1. **Manual Portable ZIP:** Download `StreamLite-v1.0.1-win-x64.zip` from [GitHub Releases](https://github.com/raidodex/StreamLite/releases), extract to any folder you own, and launch `StreamLite.exe` (no admin required).
+1. **Manual Portable ZIP:** Download `StreamLite-v1.1.0-win-x64.zip` from [GitHub Releases](https://github.com/raidodex/StreamLite/releases), extract to any folder you own, and launch `StreamLite.exe` (no admin required).
 2. **Optional `mpv` + `yt-dlp` (Recommended for lowest YouTube/Twitch watt draw):**
    ```powershell
    winget install shinchiro.mpv yt-dlp.yt-dlp
@@ -95,7 +95,7 @@ Windows 10/11 already includes `.NET Framework 4.x` (`csc.exe`). Run [build_stre
 # Compile StreamLite.exe
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build_streamlite.ps1
 
-# Compile + package dist\StreamLite-v1.0.1-win-x64.zip + dist\SHA256SUMS.txt
+# Compile + package dist\StreamLite-v1.1.0-win-x64.zip + dist\SHA256SUMS.txt
 powershell -NoProfile -ExecutionPolicy Bypass -File .\package_release.ps1
 ```
 

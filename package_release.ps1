@@ -25,7 +25,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $stage 'scripts') | Out-Nul
 Copy-Item (Join-Path $dir 'scripts\bench_watts.ps1') (Join-Path $stage 'scripts\')
 Copy-Item (Join-Path $dir 'scripts\Launch_Netflix_HWDRM.ps1') (Join-Path $stage 'scripts\')
 
-$ver = '1.0.1'
+$ver = '1.1.0'
 $zipName = "StreamLite-v$ver-win-x64.zip"
 $zip = Join-Path $dist $zipName
 if (Test-Path $zip) { Remove-Item -Force $zip }

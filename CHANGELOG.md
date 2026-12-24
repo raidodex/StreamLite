@@ -3,6 +3,15 @@
 All notable changes to **StreamLite** are documented in this file.
 Releases are published at https://github.com/raidodex/StreamLite/releases.
 
+## [1.1.0] - 2026-12-25
+
+Major responsiveness, navigation, clean-shutdown, and faster `mpv` handoff update.
+
+- **Full Foreground Responsiveness:** Removed startup `BelowNormal` / `EcoQoS` throttling, removed `--renderer-process-limit=2 --num-raster-threads=2` and `IntensiveWakeUpThrottling` from active `WebView2` / Docked Edge flags (keeping DXGI iGPU LUID pinning + `--disable-vulkan` `D3cold` protection intact), removed startup heap trimming stalls, and offloaded `GPU Engine` PDH + VCN polling to a background worker so opening menus and scrolling stay instant.
+- **Topbar Home & Refresh Icon Buttons:** Added dedicated vector Home (`Ctrl+Home`) and Refresh (`F5` / `Ctrl+R`) icon buttons directly onto `CinemaBar` beside the crystal prism emblem, working in both `WebView2` and Docked Edge modes.
+- **Faster Seamless `▶ mpv` Handoff:** Displays immediate `▶ loading` state while pre-resolving cached `yt-dlp` streams asynchronously in the background (keeping the web video responsive until the exact moment `mpv` opens, then sampling timestamp cleanly and launching `mpv` with shorter `demuxer-readahead-secs=5` and zero `ytdl_hook` cold-start stall).
+- **Clean Launch & Full Close:** Always launches cleanly at the StreamLite Home Launchpad instead of reopening the last closed YouTube/Netflix tab, and cleans up orphaned `msedgewebview2` / docked `msedge` processes cleanly on exit.
+
 ## [1.0.1] - 2026-12-25
 
 Reliable multi-layer ad-free engine update for `WebView2` playback across YouTube, Twitch, and open streaming sites.

@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Ultra-Low-Wattage Cinema & Hardware PlayReady SL3000 Player for Windows")]
 [assembly: AssemblyProduct("StreamLite")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 StreamLite Contributors (MIT License)")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace StreamLite
 {
@@ -173,16 +173,9 @@ namespace StreamLite
 
             if (openLab) startUrl = StreamLiteForm.LabUrl;
             else if (openHome) startUrl = StreamLiteForm.HomeUrl;
-            else if (string.IsNullOrEmpty(startUrl)) startUrl = string.IsNullOrEmpty(settings.LastUrl) ? StreamLiteForm.HomeUrl : settings.LastUrl;
+            else if (string.IsNullOrEmpty(startUrl)) startUrl = StreamLiteForm.HomeUrl;
 
-            try
-            {
-                var p = Process.GetCurrentProcess();
-                p.PriorityClass = ProcessPriorityClass.BelowNormal;
-                var st = new Native.PROCESS_POWER_THROTTLING_STATE { Version = 1, ControlMask = 1, StateMask = 1u };
-                Native.SetProcessInformation(p.Handle, 4, ref st, Marshal.SizeOf(st));
-            }
-            catch { }
+            try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.Normal; } catch { }
 
             ApplyGpuPreference(settings.PinIgpu);
 
@@ -528,7 +521,7 @@ namespace StreamLite
             }
             catch { }
             finally { if (fp != IntPtr.Zero) try { Marshal.Release(fp); } catch { } }
-            _igpuGpuFlags = "--disable-vulkan --use-angle=d3d11" + luidArg + " --renderer-process-limit=2 --num-raster-threads=2";
+            _igpuGpuFlags = "--disable-vulkan --use-angle=d3d11" + luidArg;
             return _igpuGpuFlags;
         }
     }
@@ -559,11 +552,13 @@ namespace StreamLite
         public bool IsDockedMode = false;
         public bool ShowMinMaxButtons = true;
         public bool ShowMpvPill = false;
+        public bool MpvBusy = false;
         public bool IsMaximized = false;
         public bool MenuOpen = false;
         public string TooltipDetail = "";
 
         public event Action HomeClicked;
+        public event Action RefreshClicked;
         public event Action<string> ServiceClicked;
         public event Action MpvClicked;
         public event Action PowerClicked;
@@ -576,7 +571,7 @@ namespace StreamLite
 
         static readonly string[] Services = new[] { "YouTube", "Netflix", "Prime", "Hotstar", "Twitch" };
         readonly Dictionary<string, Rectangle> _svcRects = new Dictionary<string, Rectangle>();
-        Rectangle _rcHome, _rcMpv, _rcPower, _rcMenu, _rcMin, _rcMax, _rcClose, _rcCapsule;
+        Rectangle _rcHome, _rcHomeBtn, _rcRefreshBtn, _rcMpv, _rcPower, _rcMenu, _rcMin, _rcMax, _rcClose, _rcCapsule;
         string _hover = "";
         readonly Font _fBrand = new Font("Segoe UI Semibold", 9.5f);
         readonly Font _fTab = new Font("Segoe UI Semibold", 8.5f);
@@ -602,7 +597,9 @@ namespace StreamLite
         void UpdateLayoutRects()
         {
             _svcRects.Clear();
-            _rcHome = new Rectangle(10, 8, 122, 28);
+            _rcHome = new Rectangle(10, 8, 114, 28);
+            _rcHomeBtn = new Rectangle(128, 7, 30, 30);
+            _rcRefreshBtn = new Rectangle(162, 7, 30, 30);
             int rightX = Width - 6;
 
             _rcClose = new Rectangle(rightX - 36, 7, 32, 30); rightX -= 38;
@@ -620,9 +617,9 @@ namespace StreamLite
             _rcPower = new Rectangle(rightX - pW, 8, pW, 28);
             rightX = _rcPower.Left - 8;
 
-            if (ShowMpvPill)
+            if (ShowMpvPill || MpvBusy)
             {
-                int mW = 62;
+                int mW = MpvBusy ? 82 : 62;
                 _rcMpv = new Rectangle(rightX - mW, 8, mW, 28);
                 rightX = _rcMpv.Left - 8;
             }
@@ -632,12 +629,12 @@ namespace StreamLite
             int capPad = 4;
             int capW = Services.Length * tabW + capPad * 2;
             int capX = (Width - capW) / 2;
-            int leftLimit = 140;
+            int leftLimit = 200;
             int rightLimit = rightX - 6;
             if (capX < leftLimit) capX = leftLimit;
             if (capX + capW > rightLimit)
             {
-                tabW = Math.Max(48, (rightLimit - leftLimit - capPad * 2) / Services.Length);
+                tabW = Math.Max(46, (rightLimit - leftLimit - capPad * 2) / Services.Length);
                 capW = Services.Length * tabW + capPad * 2;
                 capX = Math.Max(leftLimit, (leftLimit + rightLimit - capW) / 2);
             }
@@ -711,6 +708,9 @@ namespace StreamLite
             using (var bTxt = new SolidBrush(Theme.Text))
                 g.DrawString("StreamLite", _fBrand, bTxt, 43, 12);
 
+            DrawNavIconBtn(g, _rcHomeBtn, _hover == "homebtn", ActiveService == "Home", "home");
+            DrawNavIconBtn(g, _rcRefreshBtn, _hover == "refresh", false, "refresh");
+
             // Center capsule
             using (var capP = Gfx.RoundRect(new RectangleF(_rcCapsule.X, _rcCapsule.Y, _rcCapsule.Width, _rcCapsule.Height), 10))
             using (var capB = new SolidBrush(Theme.Capsule))
@@ -745,13 +745,14 @@ namespace StreamLite
             }
 
             // Right: Optional 1-click '▶ mpv' pill on YouTube / Twitch
-            if (ShowMpvPill && !_rcMpv.IsEmpty)
+            if ((ShowMpvPill || MpvBusy) && !_rcMpv.IsEmpty)
             {
+                Color mc = MpvBusy ? Theme.Amber : Theme.Mint;
                 using (var mp = Gfx.RoundRect(new RectangleF(_rcMpv.X, _rcMpv.Y, _rcMpv.Width, _rcMpv.Height), 9))
-                using (var mb = new SolidBrush(_hover == "mpv" ? Color.FromArgb(46, Theme.Mint) : Color.FromArgb(24, Theme.Mint)))
-                using (var mPen = new Pen(Color.FromArgb(_hover == "mpv" ? 190 : 110, Theme.Mint), 1f))
+                using (var mb = new SolidBrush(_hover == "mpv" || MpvBusy ? Color.FromArgb(46, mc) : Color.FromArgb(24, mc)))
+                using (var mPen = new Pen(Color.FromArgb(_hover == "mpv" || MpvBusy ? 190 : 110, mc), 1f))
                 { g.FillPath(mb, mp); g.DrawPath(mPen, mp); }
-                TextRenderer.DrawText(g, "▶ mpv", _fPower, _rcMpv, Theme.Mint, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(g, MpvBusy ? "▶ loading" : "▶ mpv", _fPower, _rcMpv, mc, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
             }
 
             // Right: Calm power status pill
@@ -786,6 +787,32 @@ namespace StreamLite
             DrawWinBtn(g, _rcClose, _hover == "close", true, "close");
         }
 
+        void DrawNavIconBtn(Graphics g, Rectangle r, bool hov, bool active, string kind)
+        {
+            if (hov || active)
+            {
+                using (var gp = Gfx.RoundRect(new RectangleF(r.X + 1, r.Y + 2, r.Width - 2, r.Height - 4), 7))
+                using (var hb = new SolidBrush(active ? Color.FromArgb(28, Theme.Accent) : Theme.SurfaceHi))
+                using (var hp = new Pen(active ? Color.FromArgb(95, Theme.Accent) : Theme.BorderSoft, 1f))
+                { g.FillPath(hb, gp); g.DrawPath(hp, gp); }
+            }
+            int cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2;
+            Color col = active ? Theme.Accent : (hov ? Theme.Text : Theme.Muted);
+            using (var p = new Pen(col, 1.45f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+            {
+                if (kind == "home")
+                {
+                    g.DrawLines(p, new[] { new PointF(cx - 6.5f, cy - 0.5f), new PointF(cx, cy - 6.2f), new PointF(cx + 6.5f, cy - 0.5f) });
+                    g.DrawLines(p, new[] { new PointF(cx - 4.8f, cy + 0.8f), new PointF(cx - 4.8f, cy + 6.0f), new PointF(cx - 1.5f, cy + 6.0f), new PointF(cx - 1.5f, cy + 2.5f), new PointF(cx + 1.5f, cy + 2.5f), new PointF(cx + 1.5f, cy + 6.0f), new PointF(cx + 4.8f, cy + 6.0f), new PointF(cx + 4.8f, cy + 0.8f) });
+                }
+                else
+                {
+                    g.DrawArc(p, cx - 5.5f, cy - 5.5f, 11f, 11f, -45f, 290f);
+                    g.DrawLines(p, new[] { new PointF(cx + 1.8f, cy - 5.8f), new PointF(cx + 5.2f, cy - 5.2f), new PointF(cx + 4.5f, cy - 1.6f) });
+                }
+            }
+        }
+
         void DrawWinBtn(Graphics g, Rectangle r, bool hov, bool danger, string kind)
         {
             if (hov)
@@ -810,8 +837,10 @@ namespace StreamLite
         string HitTest(Point pt)
         {
             if (_rcHome.Contains(pt)) return "home";
+            if (_rcHomeBtn.Contains(pt)) return "homebtn";
+            if (_rcRefreshBtn.Contains(pt)) return "refresh";
             foreach (var kv in _svcRects) if (kv.Value.Contains(pt)) return "svc:" + kv.Key;
-            if (ShowMpvPill && _rcMpv.Contains(pt)) return "mpv";
+            if ((ShowMpvPill || MpvBusy) && _rcMpv.Contains(pt)) return "mpv";
             if (_rcPower.Contains(pt)) return "power";
             if (_rcMenu.Contains(pt)) return "menu";
             if (ShowMinMaxButtons && _rcMin.Contains(pt)) return "min";
@@ -824,7 +853,11 @@ namespace StreamLite
         {
             string h = HitTest(e.Location);
             if (h != _hover) { _hover = h; Cursor = string.IsNullOrEmpty(h) ? Cursors.Default : Cursors.Hand; Invalidate(); }
-            string wantTt = h == "mpv" ? "Watch in native mpv (d3d11va, lowest watt)" : (h == "power" ? TooltipDetail : (h == "home" ? "StreamLite Launchpad" : (h == "menu" ? "Controls, Power & DRM Lab" : "")));
+            string wantTt = h == "mpv" ? (MpvBusy ? "Starting native mpv playback..." : "Watch in native mpv (d3d11va, lowest watt)")
+                : (h == "power" ? TooltipDetail
+                : (h == "home" || h == "homebtn" ? "Home Launchpad"
+                : (h == "refresh" ? "Reload Page (F5 / Ctrl+R)"
+                : (h == "menu" ? "Controls, Power & DRM Lab" : ""))));
             if (wantTt != _lastTt) { _lastTt = wantTt; _tt.SetToolTip(this, wantTt); }
             base.OnMouseMove(e);
         }
@@ -836,7 +869,8 @@ namespace StreamLite
             if (e.Button != MouseButtons.Left) { base.OnMouseDown(e); return; }
             string h = HitTest(e.Location);
             if (h == "") { if (e.Clicks == 2) { if (DoubleClicked != null) DoubleClicked(); } else if (DragStarted != null) DragStarted(); return; }
-            if (h == "home") { if (HomeClicked != null) HomeClicked(); }
+            if (h == "home" || h == "homebtn") { if (HomeClicked != null) HomeClicked(); }
+            else if (h == "refresh") { if (RefreshClicked != null) RefreshClicked(); }
             else if (h.StartsWith("svc:")) { if (ServiceClicked != null) ServiceClicked(h.Substring(4)); }
             else if (h == "mpv") { if (MpvClicked != null) MpvClicked(); }
             else if (h == "power") { if (PowerClicked != null) PowerClicked(); }
@@ -1460,7 +1494,7 @@ namespace StreamLite
           }
         }
       } catch(_) {}
-    }, 450);
+    }, 1200);
 
     window.__slSetShieldYt = applyYtStyles;
   } else if (isTwitchHost) {
@@ -1652,6 +1686,14 @@ namespace StreamLite
             { StartPosition = FormStartPosition.Manual; Location = new Point(settings.WinX, settings.WinY); _normalModeBounds = new Rectangle(Location, Size); }
             else StartPosition = FormStartPosition.CenterScreen;
             if (settings.Maximized && string.IsNullOrEmpty(verifyDockPath)) WindowState = FormWindowState.Maximized;
+            if (!string.IsNullOrEmpty(verifyPath) && string.IsNullOrEmpty(dockShotPath))
+            {
+                ShowInTaskbar = false;
+                Opacity = 0;
+                WindowState = FormWindowState.Normal;
+                StartPosition = FormStartPosition.Manual;
+                Location = new Point(-3200, -3200);
+            }
 
             KeyPreview = true;
             ApplyAppIcons();
@@ -1677,7 +1719,6 @@ namespace StreamLite
                     else if (_settings.AutoDockDrm && IsDrmDockUrl(_startUrl) && string.IsNullOrEmpty(_verifyPath)) await EnterDockedModeAsync(_startUrl);
                     else await EnsureWebViewLoadedAsync(_startUrl);
 
-                    TrimSelfWorkingSet();
                     _pwrTimer.Interval = _onAc ? 8000 : 5000;
                     _pwrTimer.Tick += async (ts, te) =>
                     {
@@ -1701,14 +1742,24 @@ namespace StreamLite
                     _exiting = true; _pwrTimer.Stop(); _dockFindTimer.Stop();
                     UnhookEdgeEvents(); CloseDockedEdge(); RestoreRefreshIfChanged();
                     if (!_isTestRun) PersistWindowAndSettings();
-                    ClearGpuCounters(); DisposeWebView();
+                    ClearGpuCounters();
+                    DisposeWebView();
                     try { _menu.Dispose(); } catch { }
                 };
             }
         }
 
         protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Native.ApplyModernWindowChrome(Handle, true, Theme.Border); }
-        protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); using (var p = new Pen(Theme.Border, 1f)) e.Graphics.DrawRectangle(p, 0, 0, Width - 1, Height - 1); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (_wv == null || !_wvInitialized)
+            {
+                var rc = new Rectangle(0, BarHeight, Width, Math.Max(1, Height - BarHeight));
+                TextRenderer.DrawText(e.Graphics, "Starting StreamLite cinema engine...", Font, rc, Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            }
+            using (var p = new Pen(Theme.Border, 1f)) e.Graphics.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
+        }
 
         protected override void WndProc(ref Message m)
         {
@@ -1741,6 +1792,7 @@ namespace StreamLite
         void WireBarAndMenu()
         {
             _bar.HomeClicked += async () => { _bar.ActiveService = "Home"; SyncMpvPillVisibility(); _bar.Invalidate(); await NavigateSmartAsync(HomeUrl); };
+            _bar.RefreshClicked += async () => await RefreshCurrentPageAsync();
             _bar.ServiceClicked += async svc =>
             {
                 string url = svc == "Netflix" ? "https://www.netflix.com" : svc == "Prime" ? "https://www.primevideo.com" : svc == "Hotstar" ? "https://www.hotstar.com" : svc == "Twitch" ? "https://www.twitch.tv" : "https://www.youtube.com";
@@ -1800,8 +1852,11 @@ namespace StreamLite
                 "mute=no\r\n" +
                 "force-window=immediate\r\n" +
                 "cache=yes\r\n" +
-                "demuxer-max-bytes=16MiB\r\n" +
-                "demuxer-readahead-secs=12\r\n" +
+                "demuxer-max-bytes=20MiB\r\n" +
+                "demuxer-readahead-secs=5\r\n" +
+                "cache-pause=yes\r\n" +
+                "cache-pause-initial=yes\r\n" +
+                "cache-pause-wait=0.8\r\n" +
                 "profile=fast\r\n" +
                 "fbo-format=rgba8\r\n" +
                 "dither=no\r\n" +
@@ -1852,6 +1907,12 @@ namespace StreamLite
             return rawUrl;
         }
 
+        async Task RefreshCurrentPageAsync()
+        {
+            if (_isDockedMode && !string.IsNullOrEmpty(_dockUrl)) { await EnterDockedModeAsync(_dockUrl); return; }
+            if (_wv != null && _wv.CoreWebView2 != null) _wv.CoreWebView2.Reload();
+        }
+
         async void LaunchCurrentInMpv()
         {
             string mpv = Program.FindMpvExe();
@@ -1864,44 +1925,122 @@ namespace StreamLite
             if (string.IsNullOrEmpty(url) || url.Contains(LabHost)) return;
             url = StripPlaylistParams(url);
 
-            double startSec = 0;
-            if (!_isDockedMode && _wv != null && _wv.CoreWebView2 != null)
-            {
-                try
-                {
-                    string res = await _wv.CoreWebView2.ExecuteScriptAsync("(function(){var v=document.querySelector('video');if(!v)return 0;var t=v.currentTime||0;v.pause();return Math.floor(t);})()");
-                    double parsed;
-                    if (double.TryParse((res ?? "0").Trim('"'), out parsed) && parsed >= 2) startSec = parsed;
-                }
-                catch { }
-            }
+            if (_bar.MpvBusy) return;
+            _bar.MpvBusy = true; _bar.Invalidate();
 
             try
             {
+                double startSec = 0;
                 string cfgDir = WriteMpvEcoConfig();
                 string maxH = (_settings.Quality == QualityMode.Max || (_settings.Quality == QualityMode.Smart && _onAc)) ? "2160" : (_settings.Quality == QualityMode.Q1440 ? "1440" : "1080");
                 string fmt = string.Format("bestvideo[vcodec^=av01][height<={0}]+bestaudio[acodec^=opus]/bestvideo[vcodec^=vp9][height<={0}]+bestaudio/bestvideo[height<={0}]+bestaudio/best[height<={0}]/best", maxH);
                 string ytdl = Program.FindYtDlpExe();
                 string node = Program.FindNodeExe();
-                var rawOpts = new List<string> { "no-playlist=" };
-                if (!string.IsNullOrEmpty(node)) rawOpts.Add("js-runtimes=node:" + node);
-                string ytdlOpt = !string.IsNullOrEmpty(ytdl) ? string.Format(" --script-opts=ytdl_hook-ytdl_path=\"{0}\"", ytdl) : "";
+
+                // Fast direct stream extraction skips mpv Lua hook boot delay & reuses on-disk player cache
+                string[] resolved = null;
+                if (!string.IsNullOrEmpty(ytdl) && url.IndexOf("youtube.com", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    string ytCache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"StreamLite\ytdlp-cache");
+                    Directory.CreateDirectory(ytCache);
+                    resolved = await Task.Run(() =>
+                    {
+                        try
+                        {
+                            string nodeArg = !string.IsNullOrEmpty(node) ? string.Format(" --js-runtimes \"node:{0}\"", node) : "";
+                            string yArgs = string.Format("--ignore-config --no-warnings --no-playlist --cache-dir \"{0}\"{1} -f \"{2}\" -g \"{3}\"", ytCache, nodeArg, fmt, url);
+                            var psi = new ProcessStartInfo(ytdl, yArgs) { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
+                            using (var pr = Process.Start(psi))
+                            {
+                                string output = pr.StandardOutput.ReadToEnd();
+                                if (pr.WaitForExit(14000) && pr.ExitCode == 0 && !string.IsNullOrEmpty(output))
+                                {
+                                    var lines = new List<string>();
+                                    foreach (string ln in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                                    {
+                                        string t = ln.Trim();
+                                        if (t.StartsWith("http", StringComparison.OrdinalIgnoreCase)) lines.Add(t);
+                                    }
+                                    if (lines.Count == 1 || lines.Count == 2) return lines.ToArray();
+                                }
+                            }
+                        }
+                        catch { }
+                        return null;
+                    });
+                }
+
+                // Sample exact timestamp & pause WebView2 right as mpv spawns (zero frozen wait screen!)
+                if (!_isDockedMode && _wv != null && _wv.CoreWebView2 != null)
+                {
+                    try
+                    {
+                        string res = await _wv.CoreWebView2.ExecuteScriptAsync("(function(){var v=document.querySelector('video');if(!v)return 0;var t=v.currentTime||0;v.pause();return Math.floor(t);})()");
+                        double parsed;
+                        if (double.TryParse((res ?? "0").Trim('"'), out parsed) && parsed >= 2) startSec = parsed;
+                    }
+                    catch { }
+                }
                 string startOpt = startSec >= 2 ? string.Format(" --start={0:0}", startSec) : "";
-                string args = string.Format("--config-dir=\"{0}\"{1} --ytdl-raw-options=\"{2}\" --ytdl-format=\"{3}\"{4} \"{5}\"",
-                    cfgDir, ytdlOpt, string.Join(",", rawOpts.ToArray()), fmt, startOpt, url);
-                Process.Start(new ProcessStartInfo(mpv, args) { UseShellExecute = false });
+
+                string mpvArgs;
+                if (resolved != null && resolved.Length >= 1)
+                {
+                    string titleSafe = (Text ?? "StreamLite").Replace(" · StreamLite", "").Replace("\"", "'");
+                    mpvArgs = resolved.Length == 2
+                        ? string.Format("--config-dir=\"{0}\"{1} --force-media-title=\"{2}\" --audio-file=\"{3}\" \"{4}\"", cfgDir, startOpt, titleSafe, resolved[1], resolved[0])
+                        : string.Format("--config-dir=\"{0}\"{1} --force-media-title=\"{2}\" \"{3}\"", cfgDir, startOpt, titleSafe, resolved[0]);
+                }
+                else
+                {
+                    var rawOpts = new List<string> { "no-playlist=" };
+                    if (!string.IsNullOrEmpty(node)) rawOpts.Add("js-runtimes=node:" + node);
+                    string ytdlOpt = !string.IsNullOrEmpty(ytdl) ? string.Format(" --script-opts=ytdl_hook-ytdl_path=\"{0}\"", ytdl) : "";
+                    mpvArgs = string.Format("--config-dir=\"{0}\"{1} --ytdl-raw-options=\"{2}\" --ytdl-format=\"{3}\"{4} \"{5}\"",
+                        cfgDir, ytdlOpt, string.Join(",", rawOpts.ToArray()), fmt, startOpt, url);
+                }
+                Process.Start(new ProcessStartInfo(mpv, mpvArgs) { UseShellExecute = false });
             }
             catch { }
+            finally
+            {
+                _bar.MpvBusy = false; _bar.Invalidate();
+            }
         }
 
+        bool _heavySampling = false;
         void OpenMenu()
         {
-            UpdatePowerSnapshot(true);
+            UpdatePowerSnapshot(false);
             RefreshMenuText(false);
             var barScreen = PointToScreen(new Point(Width - _menu.Width - 10, BarHeight + 6));
             var wa = Screen.FromHandle(Handle).WorkingArea;
             _menu.Location = new Point(Math.Max(wa.Left + 4, Math.Min(barScreen.X, wa.Right - _menu.Width - 4)), Math.Max(wa.Top + 4, Math.Min(barScreen.Y, wa.Bottom - _menu.Height - 4)));
             _menu.Show(this); _menu.Activate(); _menu.ActiveControl = null;
+            QueueHeavyGpuSample();
+        }
+
+        void QueueHeavyGpuSample()
+        {
+            if (_heavySampling || _exiting) return;
+            _heavySampling = true;
+            uint rootPid = GetActiveEngineRootPid();
+            Task.Run(() =>
+            {
+                try
+                {
+                    int vcn = Native.ReadAmdVcnClockMhz();
+                    _lastVcnMhz = vcn;
+                    if (rootPid != 0) SampleVideoDecodePctForPid(rootPid);
+                }
+                catch { }
+                finally
+                {
+                    _heavySampling = false;
+                    if (!IsDisposed && !_exiting && _menu.Visible)
+                        try { BeginInvoke(new Action(() => { if (_menu.Visible) RefreshMenuText(false); })); } catch { }
+                }
+            });
         }
 
         void RefreshMenuText(bool keepOpen)
@@ -1974,15 +2113,8 @@ namespace StreamLite
                     _settings.Maximized = (WindowState == FormWindowState.Maximized);
                     var b = _fullScreen ? _prevBounds : (WindowState == FormWindowState.Normal ? Bounds : RestoreBounds);
                     if (b.Width >= 920 && b.Height >= 520) { _settings.WinX = b.X; _settings.WinY = b.Y; _settings.WinW = b.Width; _settings.WinH = b.Height; }
-                    if (_wv != null && _wv.CoreWebView2 != null)
-                    {
-                        string src = _wv.CoreWebView2.Source;
-                        if (!string.IsNullOrEmpty(src) && src.StartsWith("http", StringComparison.OrdinalIgnoreCase) && !src.Contains("lab.html") && !src.Contains("robots.txt"))
-                            _settings.LastUrl = src;
-                    }
                 }
-                else if (!string.IsNullOrEmpty(_dockUrl) && _dockUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) && !_dockUrl.Contains("robots.txt"))
-                    _settings.LastUrl = _dockUrl;
+                _settings.LastUrl = HomeUrl;
                 _settings.Save();
             }
             catch { }
@@ -1992,7 +2124,8 @@ namespace StreamLite
         {
             if (e.KeyCode == Keys.F11 && !_isDockedMode) { ToggleFullscreen(); e.Handled = true; }
             else if (e.KeyCode == Keys.Escape && _fullScreen && !_isDockedMode) { ToggleFullscreen(); e.Handled = true; }
-            else if (e.KeyCode == Keys.F5 || (e.Control && e.KeyCode == Keys.R)) { if (!_isDockedMode && _wv != null && _wv.CoreWebView2 != null) _wv.CoreWebView2.Reload(); e.Handled = true; }
+            else if (e.KeyCode == Keys.F5 || (e.Control && e.KeyCode == Keys.R)) { BeginInvoke(new Action(async () => await RefreshCurrentPageAsync())); e.Handled = true; }
+            else if (e.Control && e.KeyCode == Keys.Home) { BeginInvoke(new Action(async () => await NavigateSmartAsync(HomeUrl))); e.Handled = true; }
             else if (e.Control && e.KeyCode == Keys.L) { OpenMenu(); e.Handled = true; }
             else if (e.Control && e.KeyCode == Keys.M && !_isDockedMode) { ToggleMute(); e.Handled = true; }
         }
@@ -2064,7 +2197,7 @@ namespace StreamLite
         static string BuildEdgeEcoArgs(string profDir, string url, int x, int y, int w, int h)
         {
             return string.Format(
-                "--user-data-dir=\"{0}\" --app=\"{1}\" {2}{3} --no-first-run --no-default-browser-check --disable-background-mode --disable-extensions --disable-sync --disable-background-networking --disable-domain-reliability --disable-client-side-phishing-detection --disable-speech-api --disable-smooth-scrolling --metrics-recording-only --no-pings --autoplay-policy=document-user-activation-required --enable-features=HardwareMediaKeyHandling,IntensiveWakeUpThrottling,CalculateNativeWinOcclusion --disable-features=msEdgeSidebarV2,msHub,msCopilot,msEdgeShoppingAssist,msEdgeMiniMenu,OptimizationHints,AutofillServerCommunication,Translate,msEdgeWalletCheckout,msEdgeDiscover,msUndersideButton,msEdgeAutofillAdvancedML",
+                "--user-data-dir=\"{0}\" --app=\"{1}\" {2}{3} --no-first-run --no-default-browser-check --disable-background-mode --disable-extensions --disable-sync --disable-background-networking --disable-domain-reliability --disable-client-side-phishing-detection --disable-speech-api --metrics-recording-only --no-pings --autoplay-policy=document-user-activation-required --enable-features=HardwareMediaKeyHandling,CalculateNativeWinOcclusion --disable-features=msEdgeSidebarV2,msHub,msCopilot,msEdgeShoppingAssist,msEdgeMiniMenu,OptimizationHints,AutofillServerCommunication,Translate,msEdgeWalletCheckout,msEdgeDiscover,msUndersideButton,msEdgeAutofillAdvancedML",
                 profDir, url, w > 0 ? string.Format("--window-position={0},{1} --window-size={2},{3} ", x, y, w, h) : "", Native.GetIGpuBrowserFlags());
         }
 
@@ -2288,14 +2421,14 @@ namespace StreamLite
         {
             try
             {
-                string profileDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"StreamLite\Profile");
+                string profileDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), _isTestRun ? @"StreamLite\ProfileTest" : @"StreamLite\Profile");
                 Directory.CreateDirectory(profileDir);
                 HardenWebViewPreferences(profileDir);
                 string assetDir = WriteBuiltInAssets();
 
                 var opts = new CoreWebView2EnvironmentOptions
                 {
-                    AdditionalBrowserArguments = Native.GetIGpuBrowserFlags() + " --enable-features=HardwareMediaKeyHandling,IntensiveWakeUpThrottling,CalculateNativeWinOcclusion --disable-features=msEdgeSidebarV2,msHub,msCopilot,msEdgeShoppingAssist,AutofillServerCommunication,OptimizationHints,Translate --disable-background-networking --disable-domain-reliability --disable-client-side-phishing-detection --disable-speech-api --disable-smooth-scrolling --no-pings"
+                    AdditionalBrowserArguments = Native.GetIGpuBrowserFlags() + " --enable-features=HardwareMediaKeyHandling,CalculateNativeWinOcclusion --disable-features=msEdgeSidebarV2,msHub,msCopilot,msEdgeShoppingAssist,AutofillServerCommunication,OptimizationHints,Translate --disable-background-networking --disable-domain-reliability --disable-client-side-phishing-detection --disable-speech-api --no-pings"
                 };
 
                 var env = await CoreWebView2Environment.CreateAsync(null, profileDir, opts);
@@ -2365,9 +2498,8 @@ namespace StreamLite
                 };
 
                 cw.Navigate(startUrl);
-                await Task.Delay(700);
+                await Task.Delay(350);
                 SyncPowerPolicy();
-                TrimSelfWorkingSet();
 
                 if (verifyTcs != null)
                 {
@@ -2418,6 +2550,27 @@ namespace StreamLite
             }
         }
 
+        static void TerminateRemainingWvTree(uint wvBrowserPid)
+        {
+            if (wvBrowserPid == 0) return;
+            try
+            {
+                System.Threading.Thread.Sleep(160);
+                var tree = GetProcessTreePids(wvBrowserPid); tree.Add(wvBrowserPid);
+                foreach (uint pid in tree)
+                {
+                    try
+                    {
+                        using (var p = Process.GetProcessById((int)pid))
+                            if (!p.HasExited && p.ProcessName.IndexOf("msedgewebview2", StringComparison.OrdinalIgnoreCase) >= 0)
+                                p.Kill();
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
         uint GetActiveEngineRootPid() { if (_isDockedMode) return _dockEdgeRootPid; if (_wv != null && _wv.CoreWebView2 != null) return _wv.CoreWebView2.BrowserProcessId; return 0; }
 
         void UpdatePowerSnapshot(bool includeHeavyCounters)
@@ -2441,34 +2594,39 @@ namespace StreamLite
                     _bar.PowerText = nextTxt; _bar.PowerColor = nextCol; _bar.TooltipDetail = nextTt;
                     _bar.Invalidate();
                 }
-                if (includeHeavyCounters) { _lastVcnMhz = Native.ReadAmdVcnClockMhz(); SampleVideoDecodePct(); }
+                if (includeHeavyCounters) QueueHeavyGpuSample();
             }
             catch { }
         }
 
-        void SampleVideoDecodePct()
+        void SampleVideoDecodePct() { SampleVideoDecodePctForPid(GetActiveEngineRootPid()); }
+        readonly object _gpuLock = new object();
+        void SampleVideoDecodePctForPid(uint rootPid)
         {
-            try
+            lock (_gpuLock)
             {
-                uint rootPid = GetActiveEngineRootPid(); if (rootPid == 0) return;
-                var pids = GetProcessTreePids(rootPid); pids.Add(rootPid);
-                if (_gpuEngCat == null) _gpuEngCat = new PerformanceCounterCategory("GPU Engine");
-                var activeNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase); double sumDec = 0;
-                foreach (string inst in _gpuEngCat.GetInstanceNames())
+                try
                 {
-                    if (inst.IndexOf("engtype_VideoDecode", StringComparison.OrdinalIgnoreCase) < 0 &&
-                        inst.IndexOf("engtype_Video Codec", StringComparison.OrdinalIgnoreCase) < 0) continue;
-                    var m = Regex.Match(inst, @"pid_(\d+)_"); uint p;
-                    if (!m.Success || !uint.TryParse(m.Groups[1].Value, out p) || !pids.Contains(p)) continue;
-                    activeNames.Add(inst); PerformanceCounter pc;
-                    if (!_gpuDecCounters.TryGetValue(inst, out pc)) { pc = new PerformanceCounter("GPU Engine", "Utilization Percentage", inst, true); _gpuDecCounters[inst] = pc; pc.NextValue(); }
-                    else sumDec += pc.NextValue();
+                    if (rootPid == 0) return;
+                    var pids = GetProcessTreePids(rootPid); pids.Add(rootPid);
+                    if (_gpuEngCat == null) _gpuEngCat = new PerformanceCounterCategory("GPU Engine");
+                    var activeNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase); double sumDec = 0;
+                    foreach (string inst in _gpuEngCat.GetInstanceNames())
+                    {
+                        if (inst.IndexOf("engtype_VideoDecode", StringComparison.OrdinalIgnoreCase) < 0 &&
+                            inst.IndexOf("engtype_Video Codec", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        var m = Regex.Match(inst, @"pid_(\d+)_"); uint p;
+                        if (!m.Success || !uint.TryParse(m.Groups[1].Value, out p) || !pids.Contains(p)) continue;
+                        activeNames.Add(inst); PerformanceCounter pc;
+                        if (!_gpuDecCounters.TryGetValue(inst, out pc)) { pc = new PerformanceCounter("GPU Engine", "Utilization Percentage", inst, true); _gpuDecCounters[inst] = pc; pc.NextValue(); }
+                        else sumDec += pc.NextValue();
+                    }
+                    var stale = new List<string>(); foreach (string k in _gpuDecCounters.Keys) if (!activeNames.Contains(k)) stale.Add(k);
+                    foreach (string k in stale) { try { _gpuDecCounters[k].Dispose(); } catch { } _gpuDecCounters.Remove(k); }
+                    _lastDecPct = sumDec;
                 }
-                var stale = new List<string>(); foreach (string k in _gpuDecCounters.Keys) if (!activeNames.Contains(k)) stale.Add(k);
-                foreach (string k in stale) { try { _gpuDecCounters[k].Dispose(); } catch { } _gpuDecCounters.Remove(k); }
-                _lastDecPct = sumDec;
+                catch { }
             }
-            catch { }
         }
 
         void ClearGpuCounters() { foreach (var pc in _gpuDecCounters.Values) { try { pc.Dispose(); } catch { } } _gpuDecCounters.Clear(); }
