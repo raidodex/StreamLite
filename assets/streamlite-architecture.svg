@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 440" width="1200" height="440" role="img" aria-labelledby="arch-title arch-desc">
+  <title id="arch-title">StreamLite Dual-Engine Routing &amp; D3cold Isolation Architecture</title>
+  <desc id="arch-desc">Animated dataflow showing CinemaBar routing open media via WebView2 Eco or mpv (d3d11va), routing HW-DRM sites via GWL_HWNDPARENT Docked Edge SL3000 while disposing WebView2, and locking discrete GPUs inside D3cold 0 W sleep.</desc>
+  <defs>
+    <style>
+      .mono { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
+      .sans { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+      @keyframes flowDash { from { stroke-dashoffset: 40; } to { stroke-dashoffset: 0; } }
+      @keyframes pulseSoft { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+      .flow-cyan { stroke-dasharray: 6 8; animation: flowDash 1.5s linear infinite; }
+      .flow-mint { stroke-dasharray: 6 8; animation: flowDash 1.4s linear infinite; }
+      .flow-amber { stroke-dasharray: 6 8; animation: flowDash 1.8s linear infinite; }
+      .pulse { animation: pulseSoft 2.3s ease-in-out infinite; }
+    </style>
+    <linearGradient id="archBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#070a10"/>
+      <stop offset="100%" stop-color="#0b1019"/>
+    </linearGradient>
+    <radialGradient id="dotMint" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.75"/>
+      <stop offset="55%" stop-color="#34d399" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="dotCyan" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.75"/>
+      <stop offset="55%" stop-color="#38bdf8" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <path id="busTop" d="M 304 166 L 392 166 L 392 110 L 468 110"/>
+    <path id="busBot" d="M 304 206 L 392 206 L 392 292 L 468 292"/>
+    <path id="busMpv" d="M 792 110 L 868 110 L 868 156 L 916 156"/>
+    <path id="busEdge" d="M 792 292 L 868 292 L 868 216 L 916 216"/>
+  </defs>
+
+  <rect width="1200" height="440" rx="14" fill="url(#archBg)" stroke="#1e293b" stroke-width="1.5"/>
+
+  <!-- Header Strip -->
+  <rect x="1" y="1" width="1198" height="42" rx="13" fill="#0d1421"/>
+  <line x1="1" y1="43" x2="1199" y2="43" stroke="#1e293b"/>
+  <circle cx="24" cy="22" r="4.5" fill="#38bdf8" class="pulse"/>
+  <text x="38" y="26.5" class="mono" font-size="12" font-weight="700" letter-spacing="0.9" fill="#f1f5f9">DUAL-ENGINE MUTUAL EXCLUSION PIPELINE</text>
+  <text x="1174" y="26.5" text-anchor="end" class="mono" font-size="11" font-weight="700" fill="#34d399">ZERO SETPARENT · ZERO WINRING0 · ZERO EME HOOKS IN PURE MODE</text>
+
+  <!-- Animated Bus Connectors -->
+  <path d="M 304 166 L 392 166 L 392 110 L 468 110" fill="none" stroke="#1e3a5f" stroke-width="2.2"/>
+  <path d="M 304 166 L 392 166 L 392 110 L 468 110" fill="none" stroke="#34d399" stroke-width="2.2" class="flow-mint"/>
+
+  <path d="M 304 206 L 392 206 L 392 292 L 468 292" fill="none" stroke="#1e3a5f" stroke-width="2.2"/>
+  <path d="M 304 206 L 392 206 L 392 292 L 468 292" fill="none" stroke="#38bdf8" stroke-width="2.2" class="flow-cyan"/>
+
+  <path d="M 792 110 L 868 110 L 868 156 L 916 156" fill="none" stroke="#34d399" stroke-width="2.2" class="flow-mint"/>
+  <path d="M 792 292 L 868 292 L 868 216 L 916 216" fill="none" stroke="#38bdf8" stroke-width="2.2" class="flow-cyan"/>
+
+  <!-- SMIL Photon Packets -->
+  <circle r="5" fill="url(#dotMint)">
+    <animateMotion dur="2.4s" repeatCount="indefinite"><mpath href="#busTop"/></animateMotion>
+  </circle>
+  <circle r="3" fill="#34d399">
+    <animateMotion dur="2.4s" repeatCount="indefinite"><mpath href="#busTop"/></animateMotion>
+  </circle>
+  <circle r="5" fill="url(#dotCyan)">
+    <animateMotion dur="2.7s" repeatCount="indefinite"><mpath href="#busBot"/></animateMotion>
+  </circle>
+  <circle r="3" fill="#38bdf8">
+    <animateMotion dur="2.7s" repeatCount="indefinite"><mpath href="#busBot"/></animateMotion>
+  </circle>
+  <circle r="4.5" fill="url(#dotMint)">
+    <animateMotion dur="1.8s" repeatCount="indefinite"><mpath href="#busMpv"/></animateMotion>
+  </circle>
+  <circle r="3" fill="#6ee7b7">
+    <animateMotion dur="1.8s" repeatCount="indefinite"><mpath href="#busMpv"/></animateMotion>
+  </circle>
+  <circle r="4.5" fill="url(#dotCyan)">
+    <animateMotion dur="1.9s" repeatCount="indefinite"><mpath href="#busEdge"/></animateMotion>
+  </circle>
+  <circle r="3" fill="#7dd3fc">
+    <animateMotion dur="1.9s" repeatCount="indefinite"><mpath href="#busEdge"/></animateMotion>
+  </circle>
+
+  <!-- LEFT: CinemaBar Shell -->
+  <g transform="translate(28, 72)">
+    <rect width="276" height="270" rx="12" fill="#0f1623" stroke="#2d3f5e" stroke-width="1.5"/>
+    <rect x="0" y="0" width="276" height="36" rx="12" fill="#131d2f"/>
+    <text x="16" y="22.5" class="mono" font-size="11.5" font-weight="700" fill="#38bdf8">STREAMLITE SHELL (C#)</text>
+    <text x="16" y="64" class="sans" font-size="16" font-weight="700" fill="#f8fafc">CinemaBar (44 px)</text>
+    <text x="16" y="88" class="mono" font-size="11" fill="#94a3b8">• CallNtPowerInformation Watts</text>
+    <text x="16" y="108" class="mono" font-size="11" fill="#94a3b8">• CM_Get_DevNode dGPU State</text>
+    <text x="16" y="128" class="mono" font-size="11" fill="#94a3b8">• SetRefreshHz(60) on Battery</text>
+    <text x="16" y="148" class="mono" font-size="11" fill="#94a3b8">• BelowNormal + EcoQoS Control</text>
+    <text x="16" y="168" class="mono" font-size="11" fill="#94a3b8">• DXGI Adapter LUID Discovery</text>
+    <rect x="14" y="190" width="248" height="62" rx="8" fill="#09101a" stroke="#24354e"/>
+    <text x="26" y="212" class="mono" font-size="10.5" font-weight="700" fill="#fbbf24">MUTUAL EXCLUSION RULE</text>
+    <text x="26" y="232" class="sans" font-size="12" fill="#cbd5e1">Switching to DRM disposes</text>
+    <text x="26" y="247" class="sans" font-size="12" fill="#cbd5e1">WebView2 completely.</text>
+  </g>
+
+  <!-- MIDDLE TOP: Track A WebView2 + mpv -->
+  <g transform="translate(468, 62)">
+    <rect width="324" height="148" rx="12" fill="#0d1924" stroke="#1b5e4a" stroke-width="1.5"/>
+    <text x="16" y="25" class="mono" font-size="11" font-weight="700" fill="#34d399">TRACK A · YOUTUBE · TWITCH · WEB</text>
+    <text x="16" y="51" class="sans" font-size="16" font-weight="700" fill="#f8fafc">WebView2 Eco + 1-Click mpv</text>
+    <text x="16" y="75" class="mono" font-size="11" fill="#94a3b8">• Strips #cinematics &amp; ad-network URLs</text>
+    <text x="16" y="95" class="mono" font-size="11" fill="#94a3b8">• Auto quality / Audio-Only Tiny mode</text>
+    <text x="16" y="115" class="mono" font-size="11" fill="#34d399">• mpv handoff: hwdec=d3d11va --start=t</text>
+    <rect x="16" y="124" width="292" height="14" rx="7" fill="#081217"/>
+    <rect x="16" y="124" width="190" height="14" rx="7" fill="#34d399" fill-opacity="0.28"/>
+  </g>
+
+  <!-- MIDDLE BOTTOM: Track B Docked Edge SL3000 -->
+  <g transform="translate(468, 228)">
+    <rect width="324" height="148" rx="12" fill="#0e1726" stroke="#224a73" stroke-width="1.5"/>
+    <text x="16" y="25" class="mono" font-size="11" font-weight="700" fill="#38bdf8">TRACK B · NETFLIX · PRIME · HOTSTAR</text>
+    <text x="16" y="51" class="sans" font-size="16" font-weight="700" fill="#f8fafc">Docked Edge HW-DRM (SL3000)</text>
+    <text x="16" y="75" class="mono" font-size="11" fill="#94a3b8">• Isolated Edge --app= (no Copilot/UI)</text>
+    <text x="16" y="95" class="mono" font-size="11" fill="#94a3b8">• GWL_HWNDPARENT + WinEventHook flush dock</text>
+    <text x="16" y="115" class="mono" font-size="11" fill="#38bdf8">• Preserves MPO for 1080p+ PlayReady SL3000</text>
+    <rect x="16" y="124" width="292" height="14" rx="7" fill="#09111c"/>
+    <rect x="16" y="124" width="240" height="14" rx="7" fill="#38bdf8" fill-opacity="0.28"/>
+  </g>
+
+  <!-- RIGHT TOP: Integrated GPU Media Engine -->
+  <g transform="translate(916, 72)">
+    <rect width="256" height="172" rx="12" fill="#0c1c1e" stroke="#256358" stroke-width="1.5"/>
+    <circle cx="234" cy="22" r="5" fill="#34d399" class="pulse"/>
+    <text x="16" y="26" class="mono" font-size="11" font-weight="700" fill="#34d399">ACTIVE SILICON TARGET</text>
+    <text x="16" y="56" class="sans" font-size="18" font-weight="700" fill="#f8fafc">Integrated GPU</text>
+    <text x="16" y="78" class="mono" font-size="11" fill="#cbd5e1">AMD VCN / Intel QuickSync</text>
+    <line x1="16" y1="94" x2="240" y2="94" stroke="#1b3a3a"/>
+    <text x="16" y="114" class="mono" font-size="10.8" fill="#94a3b8">• DXGI LUID (0x1002 / 0x8086)</text>
+    <text x="16" y="133" class="mono" font-size="10.8" fill="#94a3b8">• UserGpuPreferences = 1</text>
+    <text x="16" y="152" class="mono" font-size="10.8" fill="#94a3b8">• Windowed Flip MPO Scanout</text>
+  </g>
+
+  <!-- RIGHT BOTTOM: Sleeping Discrete GPU Isolation Vault -->
+  <g transform="translate(916, 266)">
+    <rect width="256" height="110" rx="12" fill="#170f15" stroke="#7f1d1d" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="16" y="26" class="mono" font-size="10.8" font-weight="700" fill="#f87171">DISCRETE GPU · BLOCKED</text>
+    <text x="16" y="54" class="sans" font-size="17" font-weight="700" fill="#fecaca">D3cold · 0.0 W Sleep</text>
+    <text x="16" y="76" class="mono" font-size="10.5" fill="#94a3b8">--disable-vulkan (no ICD wake)</text>
+    <text x="16" y="94" class="mono" font-size="10.5" fill="#94a3b8">--use-angle=d3d11 iGPU lock</text>
+  </g>
+
+  <!-- Bottom Legend Bar -->
+  <text x="30" y="416" class="mono" font-size="11" fill="#64748b">Built-in diagnostics at diag.streamlite.local/lab.html probe PlayReady SL3000, HDCP 1.0–2.3, MediaCapabilities HW, HDR/P3, and UserAgentData live.</text>
+</svg>

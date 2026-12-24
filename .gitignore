@@ -1,0 +1,12 @@
+StreamLite.exe
+Microsoft.Web.WebView2.Core.dll
+Microsoft.Web.WebView2.WinForms.dll
+WebView2Loader.dll
+lib/
+*.pdb
+*.user
+*.suo
+*.log
+dist/
+out/
+.vs/

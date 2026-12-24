@@ -1,0 +1,29 @@
+{
+    "version": "1.0.0",
+    "description": "Ultra-low-wattage dual-engine cinema & PlayReady SL3000 streaming shell for Windows 10/11 laptops.",
+    "homepage": "https://github.com/raidodex/StreamLite",
+    "license": "MIT",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/raidodex/StreamLite/releases/download/v1.0.0/StreamLite-v1.0.0-win-x64.zip",
+            "hash": "078cacf6765c77b66f06855a45c2337fcbd642b96e93b9faa259a1533c881dee"
+        }
+    },
+    "bin": "StreamLite.exe",
+    "shortcuts": [
+        [
+            "StreamLite.exe",
+            "StreamLite"
+        ]
+    ],
+    "checkver": {
+        "github": "https://github.com/raidodex/StreamLite"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/raidodex/StreamLite/releases/download/v$version/StreamLite-v$version-win-x64.zip"
+            }
+        }
+    }
+}

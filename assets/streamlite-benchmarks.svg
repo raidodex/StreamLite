@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-labelledby="bench-title bench-desc">
+  <title id="bench-title">StreamLite Power-Reduction Pipeline Breakdown</title>
+  <desc id="bench-desc">Animated engineering overview showing how StreamLite strips browser overhead, enforces iGPU LUID routing, disposes unused engines, and hands off to native mpv.</desc>
+  <defs>
+    <style>
+      .mono { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
+      .sans { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+      @keyframes shimmerBar {
+        0%, 100% { opacity: 0.72; }
+        50% { opacity: 1; }
+      }
+      .bar-anim { animation: shimmerBar 2.8s ease-in-out infinite; }
+    </style>
+    <linearGradient id="bBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#070a10"/>
+      <stop offset="100%" stop-color="#0c121c"/>
+    </linearGradient>
+    <linearGradient id="gMint" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="gAmber" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#f87171"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="320" rx="14" fill="url(#bBg)" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="28" y="34" class="mono" font-size="12" font-weight="700" letter-spacing="1" fill="#38bdf8">ENGINE OVERHEAD &amp; BATTERY DISCIPLINE · VERIFIED FLAGS IN STREAMLITE.CS</text>
+  <line x1="28" y1="48" x2="1172" y2="48" stroke="#1e293b"/>
+
+  <!-- Left Column: Surface & Daemon Comparison -->
+  <g transform="translate(28, 70)">
+    <text x="0" y="16" class="sans" font-size="14" font-weight="700" fill="#f8fafc">1. GPU &amp; Driver Wake Discipline</text>
+    <text x="0" y="38" class="mono" font-size="11" fill="#94a3b8">StreamLite (--disable-vulkan --use-adapter-luid)</text>
+    <rect x="0" y="46" width="520" height="18" rx="9" fill="#131c2c"/>
+    <rect x="0" y="46" width="160" height="18" rx="9" fill="url(#gMint)" class="bar-anim"/>
+    <text x="172" y="59" class="mono" font-size="10.5" font-weight="700" fill="#34d399">iGPU VCN / QuickSync Only (dGPU D3cold 0 W)</text>
+
+    <text x="0" y="86" class="mono" font-size="11" fill="#94a3b8">Unpinned Browser (Vulkan probe + Extensions)</text>
+    <rect x="0" y="94" width="520" height="18" rx="9" fill="#131c2c"/>
+    <rect x="0" y="94" width="430" height="18" rx="9" fill="url(#gAmber)" opacity="0.82"/>
+
+    <text x="0" y="144" class="sans" font-size="14" font-weight="700" fill="#f8fafc">2. Active Engine Lifecycle</text>
+    <text x="0" y="166" class="mono" font-size="11" fill="#94a3b8">StreamLite (WebView2 Disposed During DRM Dock)</text>
+    <rect x="0" y="174" width="520" height="18" rx="9" fill="#131c2c"/>
+    <rect x="0" y="174" width="180" height="18" rx="9" fill="url(#gMint)" class="bar-anim"/>
+    <text x="192" y="187" class="mono" font-size="10.5" font-weight="700" fill="#38bdf8">1 Engine Resident · Copilot/Sidebar Off</text>
+
+    <text x="0" y="214" class="mono" font-size="11" fill="#94a3b8">Standard Full Browser (Multi-tab + Sidebar + Extensions)</text>
+    <rect x="0" y="222" width="520" height="18" rx="9" fill="#131c2c"/>
+    <rect x="0" y="222" width="470" height="18" rx="9" fill="url(#gAmber)" opacity="0.82"/>
+  </g>
+
+  <!-- Right Column: Concrete Optimization Checklist Cards -->
+  <g transform="translate(592, 68)">
+    <rect width="580" height="226" rx="12" fill="#0d1421" stroke="#1f2e45"/>
+    <text x="18" y="26" class="mono" font-size="11" font-weight="700" fill="#34d399">ACTIVE POWER REDUCTIONS BUILT INTO EVERY LAUNCH</text>
+    <line x1="18" y1="36" x2="562" y2="36" stroke="#1e293b"/>
+
+    <g transform="translate(18, 52)" class="mono" font-size="11.5">
+      <text x="0" y="12" fill="#38bdf8">[LUID]</text><text x="78" y="12" fill="#e2e8f0">DXGI enum locks Chromium GPU process onto iGPU</text>
+      <text x="0" y="40" fill="#34d399">[MPO]</text><text x="78" y="40" fill="#e2e8f0">Zero SetParent preserves PlayReady SL3000 + Flip scanout</text>
+      <text x="0" y="68" fill="#f87171">[AMBIENT]</text><text x="78" y="68" fill="#e2e8f0">Strips YouTube #cinematics shader, animated thumbs &amp; ads</text>
+      <text x="0" y="96" fill="#fbbf24">[AUDIO]</text><text x="78" y="96" fill="#e2e8f0">1-toggle Audio-Only mode caps stream to Tiny + dims video</text>
+      <text x="0" y="124" fill="#a78bfa">[MPV]</text><text x="78" y="124" fill="#e2e8f0">Native mpv (d3d11va, no interpolation, 16MiB buffer)</text>
+      <text x="0" y="152" fill="#34d399">[BENCH]</text><text x="78" y="152" fill="#94a3b8">Run locally: powershell -File .\scripts\bench_watts.ps1</text>
+    </g>
+  </g>
+</svg>

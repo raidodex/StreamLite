@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to **StreamLite** are documented in this file.
+Releases are published at https://github.com/raidodex/StreamLite/releases.
+
+## [1.0.0] - 2026-12-24
+
+Initial public release of **StreamLite**, an ultra-low-wattage dual-engine cinema shell for Windows 10/11 x64 (`MIT License`).
+
+- **Bespoke Obsidian Chrome (`CinemaBar` & `ControlMenuForm`):**
+  - Frameless `44 px` service-reactive title bar (`YouTube`, `Netflix`, `Prime`, `Hotstar`, `Twitch`), live `BAT W / AC` readout pill with hover dGPU + refresh details, and a clean floating capsule control menu (`···`).
+  - Embedded multi-resolution crystal prism `.ico` / 64 px bar logo, `DWMWA_USE_IMMERSIVE_DARK_MODE`, Win11 rounded corners (`DWMWCP_ROUND`), and edge resize support.
+- **Mutual-Exclusion Dual Engine:**
+  - Runs embedded **WebView2** (`Microsoft.Web.WebView2`) for YouTube, Twitch, and open web pages, stripping ambient glow shaders (`#cinematics`), animated preview thumbnails, and known ad-network requests cleanly.
+  - Automatically transitions DRM-protected platforms (`netflix.com`, `primevideo.com`, `hotstar.com`, `tv.apple.com`, `jiocinema.com`, `disneyplus.com`) into an isolated, chromeless `msedge.exe --app=` surface docked flush (`0 px` top gap via `GWL_HWNDPARENT` + `SetWinEventHook` without `SetParent` so `PlayReady SL3000` MPO video overlays stay intact) while completely disposing WebView2.
+- **iGPU Routing & D3cold Protection:**
+  - Enumerates DXGI integrated adapters (`AMD 0x1002` / `Intel 0x8086`) at startup to pass `--use-adapter-luid --disable-vulkan --use-angle=d3d11` alongside `UserGpuPreferences=1`.
+  - Universalized PCI display class `CM_Get_DevNode_PropertyW` monitor reports discrete GPU `D3`/`D0!` sleep state or `UMA` without waking sleeping GPUs.
+- **1-Click Native `mpv` Handoff:**
+  - Detects `mpv`, `yt-dlp`, and `node` automatically (`PATH` / `WinGet` / local tools), pauses the web player at current timestamp, generates tuned `mpv.conf` (`hwdec=d3d11va`, `d3d11-flip=yes`, `profile=fast`, `dither=no`) + `input.conf`, and launches clean playback.
+- **Built-In Diagnostics & Headless Verification:**
+  - Added offline `https://diag.streamlite.local/home.html` and `lab.html` (PlayReady SL3000, HDCP `1.0`–`2.3`, Widevine, `MediaCapabilities` HW flags, HDR/P3, and UA client hints).
+  - Added `--verify`, `--verify-dock`, `--dock-shot`, `--screenshot`, `--screenshot-menu`, `--home`, `--lab`, and `--url` CLI flags plus `scripts\bench_watts.ps1` and `scripts\Launch_Netflix_HWDRM.ps1`.

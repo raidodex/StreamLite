@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+
+PackageIdentifier: raidodex.StreamLite
+PackageVersion: 1.0.0
+PackageLocale: en-US
+Publisher: raidodex
+PublisherUrl: https://github.com/raidodex
+PublisherSupportUrl: https://github.com/raidodex/StreamLite/issues
+Author: raidodex
+PackageName: StreamLite
+PackageUrl: https://github.com/raidodex/StreamLite
+License: MIT
+LicenseUrl: https://github.com/raidodex/StreamLite/blob/main/LICENSE
+Copyright: Copyright (c) 2026 StreamLite Contributors
+ShortDescription: Ultra-low-wattage dual-engine cinema & PlayReady SL3000 player for Windows 10/11 laptops.
+Description: >-
+  StreamLite is an ultra-lightweight open-source Windows streaming shell that runs one engine
+  at a time and pins decoding onto your integrated GPU via DXGI Adapter LUID. Watch YouTube
+  and Twitch in ad/ambient-stripped WebView2 or hand off playback at your exact timestamp to
+  native mpv (d3d11va), while DRM-protected platforms (Netflix, Prime Video, Hotstar) run in an
+  isolated Edge app window docked flush under a minimal 44px bar with PlayReady SL3000 intact.
+Moniker: streamlite
+Tags:
+  - media-player
+  - video-streaming
+  - battery
+  - webview2
+  - mpv
+  - windows
+  - utility
+Documentations:
+  - DocumentLabel: Documentation & Checksums
+    DocumentUrl: https://github.com/raidodex/StreamLite#readme
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0
