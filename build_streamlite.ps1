@@ -5,12 +5,12 @@ $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { $csc = (Get-Command csc.exe -ErrorAction SilentlyContinue).Source }
 if (-not $csc -or -not (Test-Path $csc)) { throw '.NET Framework 4.x csc.exe not found.' }
 
-$nupkgSha256 = 'EF128016DD1E51C59178C827ED5B8AA3322C57AFA8675D930F8109505542AD74'
-$nupkgSha512 = 'A432D2AE9CA66B7C723865E5C37028C32ED771E05D7896EE919CCA2D574F085BF27E79FC3EB08BCA5327E9CE39EA36B44DC38E6A5F0875009538D0D153638693'
+$nupkgSha256 = '8A8841B6D78C40010D7340287FD55E1355C717568ACA7ABCC3A14A86280BABF7'
+$nupkgSha512 = 'DD447D7526E82A0E4522447D0E861F347AD72F2A73DFA82CCA2537F633AFE54B2764C2D437F717CF22AEB339641F79C04F9CBCE0B68A100EEF716BD58C1A8989'
 
 $needed = @(
-    @{ Name = 'Microsoft.Web.WebView2.Core.dll'; NuGetRel = 'lib\net45\Microsoft.Web.WebView2.Core.dll'; Sha256 = '7C269AF2B6FF690BCB65D7812DB82843112B9BC0DCDF5B304E99255996A8C1B4' },
-    @{ Name = 'Microsoft.Web.WebView2.WinForms.dll'; NuGetRel = 'lib\net45\Microsoft.Web.WebView2.WinForms.dll'; Sha256 = '4F5D619636A3121BF5F35CC5D1111196BE62AE2EF568318CD07B9C02C3F7A3B9' },
+    @{ Name = 'Microsoft.Web.WebView2.Core.dll'; NuGetRel = 'lib\net462\Microsoft.Web.WebView2.Core.dll'; Sha256 = '7C269AF2B6FF690BCB65D7812DB82843112B9BC0DCDF5B304E99255996A8C1B4' },
+    @{ Name = 'Microsoft.Web.WebView2.WinForms.dll'; NuGetRel = 'lib\net462\Microsoft.Web.WebView2.WinForms.dll'; Sha256 = '4F5D619636A3121BF5F35CC5D1111196BE62AE2EF568318CD07B9C02C3F7A3B9' },
     @{ Name = 'WebView2Loader.dll'; NuGetRel = 'runtimes\win-x64\native\WebView2Loader.dll'; Sha256 = '1F278B330448CEFCCFBC2691FAE525B9DFD47E4768F1286857E45EA0DF07FF3F' }
 )
 
@@ -79,7 +79,7 @@ if ($missing.Count -gt 0) {
     New-Item -ItemType Directory -Force -Path $tmpPkg | Out-Null
     $nupkg = Join-Path $tmpPkg 'Microsoft.Web.WebView2.zip'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    Invoke-WebRequest -UseBasicParsing -Uri 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.2903.40/microsoft.web.webview2.1.0.2903.40.nupkg' -OutFile $nupkg
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.3240.44/microsoft.web.webview2.1.0.3240.44.nupkg' -OutFile $nupkg
     Assert-FileHash $nupkg 'SHA256' $nupkgSha256
     Assert-FileHash $nupkg 'SHA512' $nupkgSha512
     Expand-Archive -Path $nupkg -DestinationPath (Join-Path $tmpPkg 'ext') -Force
