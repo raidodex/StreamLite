@@ -6,6 +6,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.IO;
+using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -21,8 +22,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Ultra-Low-Wattage Cinema & Hardware PlayReady SL3000 Player for Windows")]
 [assembly: AssemblyProduct("StreamLite")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 StreamLite Contributors (MIT License)")]
-[assembly: AssemblyVersion("1.1.1.0")]
-[assembly: AssemblyFileVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace StreamLite
 {
@@ -70,6 +71,7 @@ namespace StreamLite
         public bool AutoDockDrm = true;
         public bool Auto60HzOnBattery = false;
         public bool AudioOnly = false;
+        public bool SponsorBlock = true;
         public string LastUrl = "https://diag.streamlite.local/home.html";
         public int WinX = -1, WinY = -1, WinW = 1380, WinH = 820;
         public bool Maximized = false;
@@ -100,6 +102,7 @@ namespace StreamLite
                     else if (k == "AutoDockDrm" && bool.TryParse(v, out b)) s.AutoDockDrm = b;
                     else if (k == "Auto60HzOnBattery" && bool.TryParse(v, out b)) s.Auto60HzOnBattery = b;
                     else if (k == "AudioOnly" && bool.TryParse(v, out b)) s.AudioOnly = b;
+                    else if (k == "SponsorBlock" && bool.TryParse(v, out b)) s.SponsorBlock = b;
                     else if (k == "LastUrl" && v.StartsWith("http", StringComparison.OrdinalIgnoreCase) && !v.Contains("robots.txt")) s.LastUrl = v;
                     else if (k == "WinX" && int.TryParse(v, out n)) s.WinX = n;
                     else if (k == "WinY" && int.TryParse(v, out n)) s.WinY = n;
@@ -126,6 +129,7 @@ namespace StreamLite
                 sb.AppendLine("AutoDockDrm=" + AutoDockDrm);
                 sb.AppendLine("Auto60HzOnBattery=" + Auto60HzOnBattery);
                 sb.AppendLine("AudioOnly=" + AudioOnly);
+                sb.AppendLine("SponsorBlock=" + SponsorBlock);
                 sb.AppendLine("LastUrl=" + (LastUrl ?? StreamLiteForm.HomeUrl));
                 sb.AppendLine("WinX=" + WinX);
                 sb.AppendLine("WinY=" + WinY);
@@ -964,9 +968,9 @@ namespace StreamLite
     sealed class ControlMenuForm : Form
     {
         public event Action<string> NavigateUrl;
-        public event Action NavBack, NavFwd, NavReload, ToggleMute, TogglePin, ToggleFull, LaunchMpv;
-        public event Action CyclePower, CycleQuality, ToggleShield, ToggleAudioOnly, ToggleAuto60Hz, ToggleAutoDock, TogglePureDrm, ToggleGpuPref;
-        public event Action OpenLab, OpenGpu, OpenMediaInternals;
+        public event Action NavBack, NavFwd, NavReload, ToggleMute, TogglePin, TogglePip, ToggleFull, LaunchMpv;
+        public event Action CyclePower, CycleQuality, ToggleShield, ToggleSponsorBlock, ToggleAudioOnly, ToggleAuto60Hz, ToggleAutoDock, TogglePureDrm, ToggleGpuPref;
+        public event Action OpenLab, OpenGpu, OpenMediaInternals, CheckUpdates;
 
         readonly TextBox _txtUrl = new TextBox();
         readonly Panel _urlWrap = new Panel();
@@ -1044,10 +1048,11 @@ namespace StreamLite
             AddPill(rowNav, "rel", "Reload", () => { if (NavReload != null) NavReload(); });
             y += 33;
 
-            var rowWin = AddPillGrid(14, y, w, 28, 3);
+            var rowWin = AddPillGrid(14, y, w, 28, 4);
             AddPill(rowWin, "mute", "Audio", () => { if (ToggleMute != null) ToggleMute(); });
             AddPill(rowWin, "pin", "Pin", () => { if (TogglePin != null) TogglePin(); });
-            AddPill(rowWin, "full", "Full (F11)", () => { Hide(); if (ToggleFull != null) ToggleFull(); });
+            AddPill(rowWin, "pip", "PiP", () => { Hide(); if (TogglePip != null) TogglePip(); });
+            AddPill(rowWin, "full", "Full", () => { Hide(); if (ToggleFull != null) ToggleFull(); });
             y += 38;
 
             AddDivider(ref y);
@@ -1057,6 +1062,7 @@ namespace StreamLite
             AddToggleRow("audioonly", "Audio-Only (Low Watt)", Theme.Mint, () => { if (ToggleAudioOnly != null) ToggleAudioOnly(); }, ref y, w);
             AddToggleRow("hz60", "Auto 60 Hz on Battery", Theme.Mint, () => { if (ToggleAuto60Hz != null) ToggleAuto60Hz(); }, ref y, w);
             AddToggleRow("shield", "Ad & Ambient Shield", Theme.Mint, () => { if (ToggleShield != null) ToggleShield(); }, ref y, w);
+            AddToggleRow("sponsor", "SponsorBlock Skip", Theme.Mint, () => { if (ToggleSponsorBlock != null) ToggleSponsorBlock(); }, ref y, w);
             AddCycleRow("mpv", "Native mpv Player", () => { Hide(); if (LaunchMpv != null) LaunchMpv(); }, ref y, w);
 
             AddDivider(ref y);
@@ -1066,10 +1072,11 @@ namespace StreamLite
             AddCycleRow("gpu", "GPU Routing", () => { if (ToggleGpuPref != null) ToggleGpuPref(); }, ref y, w);
             y += 6;
 
-            var rowLab = AddPillGrid(14, y, w, 28, 3);
-            AddPill(rowLab, "lab", "DRM Lab", () => { Hide(); if (OpenLab != null) OpenLab(); }, Theme.Accent);
-            AddPill(rowLab, "edgegpu", "edge://gpu", () => { Hide(); if (OpenGpu != null) OpenGpu(); });
-            AddPill(rowLab, "internals", "Internals", () => { Hide(); if (OpenMediaInternals != null) OpenMediaInternals(); });
+            var rowLab = AddPillGrid(14, y, w, 28, 4);
+            AddPill(rowLab, "lab", "Lab", () => { Hide(); if (OpenLab != null) OpenLab(); }, Theme.Accent);
+            AddPill(rowLab, "edgegpu", "GPU", () => { Hide(); if (OpenGpu != null) OpenGpu(); });
+            AddPill(rowLab, "internals", "Media", () => { Hide(); if (OpenMediaInternals != null) OpenMediaInternals(); });
+            AddPill(rowLab, "update", "Updates", () => { if (CheckUpdates != null) CheckUpdates(); });
             y += 38;
 
             _lblTitleStats.SetBounds(16, y, w - 4, 17);
@@ -1142,7 +1149,7 @@ namespace StreamLite
             _pills[key] = b;
         }
 
-        public void Sync(AppSettings s, string currentUrl, bool docked, bool muted, bool pinned, bool hasMpv, string engineStat, string detailMeta, bool keepOpenOnCapture = false)
+        public void Sync(AppSettings s, string currentUrl, bool docked, bool muted, bool pinned, bool miniPip, bool hasMpv, bool mpvInstalling, string engineStat, string detailMeta, bool keepOpenOnCapture = false)
         {
             _allowDeactivateClose = !keepOpenOnCapture;
             if (!_txtUrl.Focused && !string.IsNullOrEmpty(currentUrl)) _txtUrl.Text = currentUrl;
@@ -1152,6 +1159,8 @@ namespace StreamLite
             _pills["back"].Enabled = !docked;
             _pills["fwd"].Enabled = !docked;
             _pills["rel"].Enabled = !docked;
+            _pills["pip"].Enabled = !docked;
+            _pills["pip"].ForeColor = miniPip ? Theme.Mint : Theme.Text;
             _pills["full"].Enabled = !docked;
             _pills["pin"].ForeColor = pinned ? Theme.Accent : Theme.Text;
 
@@ -1161,8 +1170,9 @@ namespace StreamLite
             _rows["audioonly"].ToggleOn = s.AudioOnly;
             _rows["hz60"].ToggleOn = s.Auto60HzOnBattery;
             _rows["shield"].ToggleOn = s.ShieldOn;
-            _rows["mpv"].ValueText = hasMpv ? "Launch ▸" : "Setup…";
-            _rows["mpv"].AccentColor = hasMpv ? Theme.Mint : Theme.Amber;
+            _rows["sponsor"].ToggleOn = s.SponsorBlock;
+            _rows["mpv"].ValueText = mpvInstalling ? "Installing…" : (hasMpv ? "Launch ▸" : "1-Click Setup");
+            _rows["mpv"].AccentColor = mpvInstalling ? Theme.Accent : (hasMpv ? Theme.Mint : Theme.Amber);
             _rows["dock"].ToggleOn = s.AutoDockDrm;
             _rows["puredrm"].ToggleOn = s.PureDrm;
             _rows["gpu"].ValueText = s.PinIgpu ? "iGPU Pinned" : "Auto / dGPU";
@@ -1219,7 +1229,7 @@ namespace StreamLite
 
         const string PureQualityAndProbeTemplate = @"
 (function() {
-  const CFG = { pureDrm: __PURE_DRM__, qualityTarget: '__QUALITY_TARGET__', audioOnly: __AUDIO_ONLY__, shieldOn: __SHIELD_ON__ };
+  const CFG = { pureDrm: __PURE_DRM__, qualityTarget: '__QUALITY_TARGET__', audioOnly: __AUDIO_ONLY__, shieldOn: __SHIELD_ON__, sponsorBlock: __SPONSOR_BLOCK__ };
   window.__slCfg = CFG;
   window.__slDiag = window.__slDiag || { activeKeySystem: CFG.pureDrm ? 'Pure Mode' : 'Waiting...', robustness: '-' };
 
@@ -1497,6 +1507,66 @@ namespace StreamLite
     }, 1200);
 
     window.__slSetShieldYt = applyYtStyles;
+
+    // Privacy-preserving SponsorBlock segment skip (4-hex SHA-256 video ID prefix lookup)
+    const sbCache = new Map();
+    let sbActiveVid = '';
+    async function loadSponsorSegments(vid) {
+      if (!vid || sbCache.has(vid)) return;
+      sbCache.set(vid, []);
+      try {
+        const enc = new TextEncoder().encode(vid);
+        const dig = await crypto.subtle.digest('SHA-256', enc);
+        const hex = Array.from(new Uint8Array(dig)).map(b => b.toString(16).padStart(2, '0')).join('');
+        const r = await fetch('https://sponsor.ajay.app/api/skipSegments/' + hex.slice(0, 4) + '?categories=' + encodeURIComponent(JSON.stringify(['sponsor', 'selfpromo', 'interaction'])));
+        if (!r.ok) return;
+        const arr = await r.json();
+        if (!Array.isArray(arr)) return;
+        const hit = arr.find(x => x && x.videoID === vid && Array.isArray(x.segments));
+        if (hit) sbCache.set(vid, hit.segments.map(s => s.segment).filter(seg => Array.isArray(seg) && seg.length === 2));
+      } catch(_) {}
+    }
+
+    function showSponsorToast(label) {
+      try {
+        const host = document.getElementById('movie_player') || document.body;
+        if (!host) return;
+        let t = document.getElementById('sl-sb-toast');
+        if (!t) {
+          t = document.createElement('div');
+          t.id = 'sl-sb-toast';
+          t.style.cssText = 'position:absolute;left:14px;bottom:56px;z-index:9999;padding:5px 10px;border-radius:6px;background:rgba(9,12,17,.88);border:1px solid rgba(52,211,153,.55);color:#34d399;font:600 11px Consolas,monospace;pointer-events:none;transition:opacity .25s ease';
+          host.appendChild(t);
+        }
+        t.textContent = 'StreamLite · ' + label;
+        t.style.opacity = '1';
+        clearTimeout(t.__tmr);
+        t.__tmr = setTimeout(() => { t.style.opacity = '0'; }, 2200);
+      } catch(_) {}
+    }
+
+    function checkSponsorSkip() {
+      if (!(window.__slCfg && window.__slCfg.sponsorBlock)) return;
+      const vid = new URLSearchParams(location.search).get('v') || '';
+      if (!vid) return;
+      if (vid !== sbActiveVid) { sbActiveVid = vid; loadSponsorSegments(vid); }
+      const segs = sbCache.get(vid);
+      if (!segs || !segs.length) return;
+      const p = document.getElementById('movie_player');
+      if (p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'))) return;
+      const v = (p && p.querySelector('video')) || document.querySelector('video');
+      if (!v || v.paused || !isFinite(v.currentTime)) return;
+      const ct = v.currentTime;
+      for (let i = 0; i < segs.length; i++) {
+        const a = segs[i][0], b = segs[i][1];
+        if (ct >= a && ct < b - 0.35 && (b - a) >= 1.5) {
+          v.currentTime = b;
+          showSponsorToast('Skipped sponsor');
+          break;
+        }
+      }
+    }
+    setInterval(checkSponsorSkip, 450);
   } else if (isTwitchHost) {
     function applyTwitchShield() {
       const shield = !!(window.__slCfg && window.__slCfg.shieldOn);
@@ -1533,6 +1603,10 @@ namespace StreamLite
     if (window.__slSetShieldTw) window.__slSetShieldTw();
   };
 
+  window.__slSetSponsorBlock = function(on) {
+    window.__slCfg.sponsorBlock = !!on;
+  };
+
   window.__slSetQualityTarget = function(cap, audioOnly) {
     window.__slCfg.qualityTarget = cap;
     window.__slCfg.audioOnly = !!audioOnly;
@@ -1567,14 +1641,16 @@ namespace StreamLite
   .dot{width:7px;height:7px;border-radius:50%;background:#34d399}
   h1{font-size:clamp(32px,4.5vw,52px);font-weight:700;letter-spacing:-.035em;line-height:1.05;margin-bottom:10px}
   .sub{font-size:15px;color:var(--sub);margin-bottom:34px;max-width:54ch;line-height:1.55}
-  .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
-  @media(max-width:860px){.grid{grid-template-columns:repeat(2,1fr)}}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(152px,1fr));gap:14px}
   .card{position:relative;display:flex;flex-direction:column;justify-content:space-between;height:170px;padding:18px;border-radius:14px;background:linear-gradient(160deg,rgba(255,255,255,.04),rgba(255,255,255,.01)),var(--card);border:1px solid var(--line);text-decoration:none;color:var(--ink);transition:transform .16s ease,border-color .16s ease,background .16s ease;overflow:hidden}
   .card::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 20% 0%,var(--glow),transparent 62%);opacity:.55;pointer-events:none}
   .card:hover{transform:translateY(-3px);border-color:var(--ac)}
   .icon{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;font:700 16px 'Segoe UI',sans-serif;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:var(--ac);position:relative;z-index:1}
   .name{font:600 16px 'Segoe UI',sans-serif;letter-spacing:-.01em;position:relative;z-index:1}
   .eng{font:600 11px Consolas,monospace;color:var(--sub);position:relative;z-index:1;margin-top:4px}
+  .del{position:absolute;top:10px;right:10px;width:22px;height:22px;border-radius:6px;border:1px solid rgba(255,255,255,.1);background:rgba(9,12,17,.75);color:#94a3b8;font:700 12px sans-serif;cursor:pointer;z-index:2;display:none}
+  .card:hover .del{display:grid;place-items:center} .del:hover{color:#f87171;border-color:#f87171}
+  .add-card{border-style:dashed;cursor:pointer;background:rgba(255,255,255,.015);text-align:left}
   .foot{margin-top:28px;display:flex;flex-wrap:wrap;gap:18px;font:600 12px Consolas,monospace;color:#64748b}
   .foot span b{color:#cbd5e1;font-weight:600}
 </style></head>
@@ -1583,19 +1659,38 @@ namespace StreamLite
   <h1>Pick a screen. Save every watt.</h1>
   <p class='sub'>One active engine at a time. YouTube &amp; Twitch run ad-free with ambient shaders stripped; DRM sites launch seamlessly in isolated Edge HW-DRM.</p>
   <div class='grid'>
-    <a class='card' style='--ac:#ff524a;--glow:rgba(255,82,74,.22)' href='https://www.youtube.com'><div class='icon'>▶</div><div><div class='name'>YouTube</div><div class='eng'>WV2 + mpv · 1080p+</div></div></a>
+    <a class='card' style='--ac:#ff524a;--glow:rgba(255,82,74,.22)' href='https://www.youtube.com'><div class='icon'>▶</div><div><div class='name'>YouTube</div><div class='eng'>WV2 + mpv · SponsorBlk</div></div></a>
     <a class='card' style='--ac:#e5202a;--glow:rgba(229,32,42,.24)' href='https://www.netflix.com'><div class='icon'>N</div><div><div class='name'>Netflix</div><div class='eng'>Edge SL3000</div></div></a>
     <a class='card' style='--ac:#26baf5;--glow:rgba(38,186,245,.20)' href='https://www.primevideo.com'><div class='icon'>P</div><div><div class='name'>Prime Video</div><div class='eng'>Edge SL3000</div></div></a>
     <a class='card' style='--ac:#7882ff;--glow:rgba(120,130,255,.22)' href='https://www.hotstar.com'><div class='icon'>★</div><div><div class='name'>Hotstar</div><div class='eng'>Edge SL3000</div></div></a>
-    <a class='card' style='--ac:#a970ff;--glow:rgba(169,112,255,.22)' href='https://www.twitch.tv'><div class='icon'>T</div><div><div class='name'>Twitch</div><div class='eng'>WV2 + mpv · AdBlk</div></div></a>
+    <a class='card' style='--ac:#a970ff;--glow:rgba(169,112,255,.22)' href='https://www.twitch.tv'><div class='icon'>T</div><div><div class='name'>Twitch</div><div class='eng'>WV2 + mpv · AdBlk</div></div></a>__CUSTOM_CARDS__
+    <button type='button' class='card add-card' style='--ac:#34d399;--glow:rgba(52,211,153,.14)' id='sl-add-btn'><div class='icon'>+</div><div><div class='name'>Add Stream</div><div class='eng'>Pin custom site</div></div></button>
   </div>
   <div class='foot'>
     <span><b>···</b> Controls &amp; 60 Hz toggle</span>
+    <span><b>F10</b> Mini PiP</span>
     <span><b>F11</b> Fullscreen</span>
     <span><b>Ctrl+L</b> Open URL</span>
     <span><b>Ctrl+M</b> Mute</span>
   </div>
-</div></body></html>";
+</div>
+<script>
+  document.getElementById('sl-add-btn')?.addEventListener('click', () => {
+    const name = prompt('Site name (e.g. Jellyfin, Crunchyroll, Kick):');
+    if (!name || !name.trim()) return;
+    let url = prompt('Site URL (e.g. https://app.plex.tv):');
+    if (!url || !url.trim()) return;
+    url = url.trim();
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    window.chrome?.webview?.postMessage(JSON.stringify({ type: 'addSite', name: name.trim(), url: url }));
+  });
+  document.querySelectorAll('.del[data-url]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      window.chrome?.webview?.postMessage(JSON.stringify({ type: 'removeSite', url: btn.getAttribute('data-url') }));
+    });
+  });
+</script></body></html>";
 
         const string BuiltInLabHtml = @"<!DOCTYPE html>
 <html lang='en'><head><meta charset='utf-8'><title>StreamLite · DRM Lab</title>
@@ -1647,15 +1742,15 @@ namespace StreamLite
         readonly Dictionary<string, PerformanceCounter> _gpuDecCounters = new Dictionary<string, PerformanceCounter>(StringComparer.OrdinalIgnoreCase);
 
         WebView2 _wv;
-        bool _wvInitialized = false, _fullScreen = false, _ecoApplied = false, _onAc = true, _changedRefresh = false;
+        bool _wvInitialized = false, _fullScreen = false, _miniPip = false, _prePipTopMost = false, _ecoApplied = false, _onAc = true, _changedRefresh = false, _mpvInstalling = false;
         int _savedHz = 0, _lastVcnMhz = -1, _dockFindTicks = 0;
         double _lastBattW = 0, _lastDecPct = 0;
         string _lastRtx = "--", _lastVideoStat = "No active video", _lastKs = "Pure Mode", _runtimeVer = "WebView2";
         string _lastBarPowerTxt = "", _lastBarTt = "";
         Color _lastBarPowerCol = Color.Empty;
 
-        FormWindowState _prevState;
-        Rectangle _prevBounds, _normalModeBounds;
+        FormWindowState _prevState, _prePipState;
+        Rectangle _prevBounds, _prePipBounds, _normalModeBounds;
         string _startUrl, _rtxInst, _currentUrl, _dockUrl = "";
         readonly string _verifyPath, _verifyDockPath, _dockShotPath;
         readonly bool _isTestRun;
@@ -1815,11 +1910,13 @@ namespace StreamLite
             _menu.NavReload += () => { if (!_isDockedMode && _wv != null && _wv.CoreWebView2 != null) _wv.CoreWebView2.Reload(); };
             _menu.ToggleMute += () => { ToggleMute(); RefreshMenuText(false); };
             _menu.TogglePin += () => { TopMost = !TopMost; if (_isDockedMode) SyncDockedBarToEdge(); RefreshMenuText(false); };
+            _menu.TogglePip += () => ToggleMiniPip();
             _menu.ToggleFull += () => ToggleFullscreen();
             _menu.CyclePower += () => { _settings.Power = (PowerMode)(((int)_settings.Power + 1) % 3); _settings.Save(); SyncPowerPolicy(); RefreshMenuText(false); };
             _menu.CycleQuality += () => { _settings.Quality = (QualityMode)(((int)_settings.Quality + 1) % 5); _settings.Save(); PushQualityTargetToPage(); RefreshMenuText(false); };
             _menu.ToggleAudioOnly += () => { _settings.AudioOnly = !_settings.AudioOnly; _settings.Save(); PushQualityTargetToPage(); RefreshMenuText(false); };
             _menu.ToggleShield += () => { _settings.ShieldOn = !_settings.ShieldOn; _settings.Save(); PushShieldToPage(); RefreshMenuText(false); };
+            _menu.ToggleSponsorBlock += () => { _settings.SponsorBlock = !_settings.SponsorBlock; _settings.Save(); PushSponsorBlockToPage(); RefreshMenuText(false); };
             _menu.ToggleAuto60Hz += () => { _settings.Auto60HzOnBattery = !_settings.Auto60HzOnBattery; _settings.Save(); ApplyAutoRefreshPolicy(); RefreshMenuText(false); };
             _menu.ToggleAutoDock += () => { _settings.AutoDockDrm = !_settings.AutoDockDrm; _settings.Save(); RefreshMenuText(false); };
             _menu.TogglePureDrm += () => { _settings.PureDrm = !_settings.PureDrm; _settings.Save(); RefreshMenuText(false); };
@@ -1828,9 +1925,10 @@ namespace StreamLite
             _menu.OpenLab += async () => await NavigateSmartAsync(LabUrl);
             _menu.OpenGpu += async () => { if (_isDockedMode) LaunchEdgeStandalone("edge://gpu"); else await NavigateSmartAsync("edge://gpu"); };
             _menu.OpenMediaInternals += async () => { if (_isDockedMode) LaunchEdgeStandalone("edge://media-internals"); else await NavigateSmartAsync("edge://media-internals"); };
+            _menu.CheckUpdates += () => CheckForUpdatesAsync();
         }
 
-        readonly bool _hasMpvInstalled = !string.IsNullOrEmpty(Program.FindMpvExe());
+        bool _hasMpvInstalled = !string.IsNullOrEmpty(Program.FindMpvExe());
 
         void SyncMpvPillVisibility()
         {
@@ -1918,7 +2016,15 @@ namespace StreamLite
             string mpv = Program.FindMpvExe();
             if (string.IsNullOrEmpty(mpv))
             {
-                MessageBox.Show("mpv was not found.\n\nInstall in PowerShell:\n  winget install shinchiro.mpv", "StreamLite · Native mpv", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                if (_mpvInstalling)
+                {
+                    MessageBox.Show("mpv + yt-dlp installation is already running in the background.", "StreamLite · Native mpv", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                if (MessageBox.Show("mpv was not found.\n\nInstall hardware-accelerated mpv + yt-dlp automatically via Windows winget right now?", "StreamLite · 1-Click mpv Setup", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                {
+                    await InstallMpvAddonAsync();
+                }
                 return;
             }
             string url = _isDockedMode ? _dockUrl : _currentUrl;
@@ -2015,6 +2121,105 @@ namespace StreamLite
             }
         }
 
+        async Task InstallMpvAddonAsync()
+        {
+            if (_mpvInstalling) return;
+            _mpvInstalling = true;
+            _lastVideoStat = "Installing mpv + yt-dlp via winget...";
+            if (_menu.Visible) RefreshMenuText(false);
+            string err = null;
+            await Task.Run(() =>
+            {
+                try
+                {
+                    foreach (string pkg in new[] { "shinchiro.mpv", "yt-dlp.yt-dlp" })
+                    {
+                        var psi = new ProcessStartInfo("winget", "install --id " + pkg + " -e --accept-source-agreements --accept-package-agreements")
+                        {
+                            UseShellExecute = false,
+                            CreateNoWindow = true,
+                            RedirectStandardOutput = true,
+                            RedirectStandardError = true
+                        };
+                        using (var p = Process.Start(psi))
+                        {
+                            if (p != null) p.WaitForExit(180000);
+                        }
+                    }
+                }
+                catch (Exception ex) { err = ex.Message; }
+            });
+            _mpvInstalling = false;
+            _hasMpvInstalled = !string.IsNullOrEmpty(Program.FindMpvExe());
+            SyncMpvPillVisibility();
+            _bar.Invalidate();
+            _lastVideoStat = _hasMpvInstalled ? "mpv ready · click ▶ mpv on YouTube/Twitch" : "mpv install incomplete (check winget)";
+            if (_menu.Visible) RefreshMenuText(false);
+            if (_hasMpvInstalled)
+                MessageBox.Show("mpv + yt-dlp installed successfully. The green '▶ mpv' pill is now active on YouTube & Twitch.", "StreamLite · Native mpv", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            else
+                MessageBox.Show("Automatic winget install could not locate mpv.exe" + (err != null ? (":\n" + err) : ".\nRun: winget install shinchiro.mpv yt-dlp.yt-dlp"), "StreamLite · Native mpv", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        void CheckForUpdatesAsync()
+        {
+            _lastVideoStat = "Checking github.com/raidodex/StreamLite...";
+            if (_menu.Visible) RefreshMenuText(false);
+            Task.Run(() =>
+            {
+                string tag = null;
+                string url = "https://github.com/raidodex/StreamLite/releases/latest";
+                string err = null;
+                try
+                {
+                    ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                    var req = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/raidodex/StreamLite/releases/latest");
+                    req.UserAgent = "StreamLite-Updater/1.2";
+                    req.Accept = "application/vnd.github+json";
+                    req.Timeout = 5000;
+                    using (var resp = (HttpWebResponse)req.GetResponse())
+                    using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    {
+                        string json = sr.ReadToEnd();
+                        var m = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
+                        if (m.Success) tag = m.Groups[1].Value.Trim();
+                        var mu = Regex.Match(json, "\"html_url\"\\s*:\\s*\"(https://github\\.com/[^\"]+/releases/tag/[^\"]+)\"");
+                        if (mu.Success) url = mu.Groups[1].Value;
+                    }
+                }
+                catch (Exception ex) { err = ex.Message; }
+
+                bool newer = false;
+                if (!string.IsNullOrEmpty(tag))
+                {
+                    try { newer = new Version(tag.TrimStart('v', 'V')) > new Version("1.2.0"); }
+                    catch { newer = !tag.Equals("v1.2.0", StringComparison.OrdinalIgnoreCase); }
+                }
+                string msg = err != null
+                    ? ("Update check failed: " + err)
+                    : string.IsNullOrEmpty(tag)
+                        ? "No releases found."
+                        : (newer ? ("Update available: " + tag) : ("Up to date (v1.2.0, latest " + tag + ")"));
+
+                if (!IsDisposed && IsHandleCreated)
+                {
+                    try
+                    {
+                        BeginInvoke(new Action(() =>
+                        {
+                            _lastVideoStat = msg;
+                            if (_menu.Visible) RefreshMenuText(false);
+                            if (newer && MessageBox.Show(msg + "\n\nOpen GitHub release page?", "StreamLite Update", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                            {
+                                try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+                            }
+                        }));
+                    }
+                    catch { }
+                }
+            });
+        }
+
         bool _heavySampling = false;
         void OpenMenu()
         {
@@ -2055,12 +2260,13 @@ namespace StreamLite
             bool muted = (!_isDockedMode && _wv != null && _wv.CoreWebView2 != null && _wv.CoreWebView2.IsMuted);
             int hz = Native.GetCurrentRefreshHz();
             bool hasMpv = !string.IsNullOrEmpty(Program.FindMpvExe());
+            _hasMpvInstalled = hasMpv;
             string eng = _isDockedMode
                 ? (_lastVcnMhz > 0 ? string.Format("Edge SL3K · dGPU {0} · VCN {1}MHz · Dec {2:N0}%", _lastRtx, _lastVcnMhz, _lastDecPct)
                                    : string.Format("Edge SL3K · dGPU {0} · Dec {1:N0}%", _lastRtx, _lastDecPct))
                 : string.Format("WV2 {0} · dGPU {1} · Dec {2:N0}%", _runtimeVer.Split('.')[0], _lastRtx, _lastDecPct);
-            string meta = string.Format("{0} · {1} Hz · Eco {2}\r\nDRM: {3} · {4}", _lastVideoStat, hz, _ecoApplied ? "ON" : "OFF", _lastKs, _isDockedMode ? "1 engine (WV2 off)" : "1 engine (WV2)");
-            _menu.Sync(_settings, _currentUrl, _isDockedMode, muted, TopMost, hasMpv, eng, meta, keepOpen);
+            string meta = string.Format("{0} · {1} Hz · Eco {2}\r\nDRM: {3} · {4}", _lastVideoStat, hz, _ecoApplied ? "ON" : "OFF", _lastKs, _miniPip ? "Mini PiP" : (_isDockedMode ? "1 engine (WV2 off)" : "1 engine (WV2)"));
+            _menu.Sync(_settings, _currentUrl, _isDockedMode, muted, TopMost, _miniPip, hasMpv, _mpvInstalling, eng, meta, keepOpen);
         }
 
         void ToggleMaximize()
@@ -2103,6 +2309,41 @@ namespace StreamLite
                 try { _wv.CoreWebView2.ExecuteScriptAsync("if(window.__slSetShield) window.__slSetShield(" + (_settings.ShieldOn ? "true" : "false") + ");"); } catch { }
         }
 
+        void PushSponsorBlockToPage()
+        {
+            if (!_isDockedMode && _wv != null && _wv.CoreWebView2 != null)
+                try { _wv.CoreWebView2.ExecuteScriptAsync("if(window.__slSetSponsorBlock) window.__slSetSponsorBlock(" + (_settings.SponsorBlock ? "true" : "false") + ");"); } catch { }
+        }
+
+        void ToggleMiniPip()
+        {
+            if (_isDockedMode) return;
+            if (_fullScreen) ToggleFullscreen();
+            if (!_miniPip)
+            {
+                _prePipState = WindowState;
+                _prePipTopMost = TopMost;
+                _prePipBounds = (WindowState == FormWindowState.Normal) ? Bounds : RestoreBounds;
+                WindowState = FormWindowState.Normal;
+                MinimumSize = new Size(400, 260);
+                TopMost = true;
+                var wa = Screen.FromHandle(Handle).WorkingArea;
+                int pw = 520, ph = 292 + BarHeight;
+                Bounds = new Rectangle(wa.Right - pw - 16, wa.Bottom - ph - 16, pw, ph);
+                _miniPip = true;
+            }
+            else
+            {
+                _miniPip = false;
+                MinimumSize = new Size(820, BarHeight);
+                TopMost = _prePipTopMost;
+                Bounds = (_prePipBounds.Width >= 820 && _prePipBounds.Height >= 460) ? _prePipBounds : new Rectangle(120, 80, 1380, 820);
+                if (_prePipState == FormWindowState.Maximized) WindowState = FormWindowState.Maximized;
+            }
+            Native.ApplyModernWindowChrome(Handle, WindowState != FormWindowState.Maximized, Theme.Border);
+            _bar.Invalidate();
+        }
+
         static bool IsOnScreen(int x, int y) { foreach (var scr in Screen.AllScreens) if (scr.WorkingArea.Contains(x + 60, y + 40)) return true; return false; }
 
         static bool IsDrmDockUrl(string url)
@@ -2130,7 +2371,9 @@ namespace StreamLite
         void HandleShortcuts(object s, KeyEventArgs e)
         {
             if (e.KeyCode == Keys.F11 && !_isDockedMode) { ToggleFullscreen(); e.Handled = true; }
+            else if ((e.KeyCode == Keys.F10 || (e.Control && e.Shift && e.KeyCode == Keys.P)) && !_isDockedMode) { ToggleMiniPip(); e.Handled = true; }
             else if (e.KeyCode == Keys.Escape && _fullScreen && !_isDockedMode) { ToggleFullscreen(); e.Handled = true; }
+            else if (e.KeyCode == Keys.Escape && _miniPip && !_isDockedMode) { ToggleMiniPip(); e.Handled = true; }
             else if (e.KeyCode == Keys.F5 || (e.Control && e.KeyCode == Keys.R)) { BeginInvoke(new Action(async () => await RefreshCurrentPageAsync())); e.Handled = true; }
             else if (e.Control && e.KeyCode == Keys.Home) { BeginInvoke(new Action(async () => await NavigateSmartAsync(HomeUrl))); e.Handled = true; }
             else if (e.Control && e.KeyCode == Keys.L) { OpenMenu(); e.Handled = true; }
@@ -2431,11 +2674,54 @@ namespace StreamLite
             var d = new Dictionary<string, object>(); parent[key] = d; return d;
         }
 
+        static string LaunchpadIniPath
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"StreamLite\launchpad.ini"); }
+        }
+
+        static List<string[]> LoadCustomSites()
+        {
+            var list = new List<string[]>();
+            try
+            {
+                if (!File.Exists(LaunchpadIniPath)) return list;
+                foreach (string ln in File.ReadAllLines(LaunchpadIniPath, Encoding.UTF8))
+                {
+                    string[] p = ln.Split('|');
+                    if (p.Length >= 2 && !string.IsNullOrEmpty(p[0].Trim()) && p[1].Trim().StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                        list.Add(new[] { p[0].Trim(), p[1].Trim() });
+                }
+            }
+            catch { }
+            return list;
+        }
+
+        static string HtmlEscape(string s)
+        {
+            return (s ?? "").Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("'", "&#39;").Replace("\"", "&quot;");
+        }
+
+        static string BuildCustomLaunchpadCardsHtml()
+        {
+            var sb = new StringBuilder();
+            foreach (var item in LoadCustomSites())
+            {
+                string name = HtmlEscape(item[0]);
+                string url = HtmlEscape(item[1]);
+                string ini = item[0].Length > 0 ? HtmlEscape(item[0].Substring(0, 1).ToUpperInvariant()) : "•";
+                string eng = IsDrmDockUrl(item[1]) ? "Edge SL3000" : "Custom Stream";
+                sb.Append("<a class='card' style='--ac:#38bdf8;--glow:rgba(56,189,248,.18)' href='").Append(url).Append("'>");
+                sb.Append("<button type='button' class='del' data-url='").Append(url).Append("' title='Remove'>×</button>");
+                sb.Append("<div class='icon'>").Append(ini).Append("</div><div><div class='name'>").Append(name).Append("</div><div class='eng'>").Append(eng).Append("</div></div></a>");
+            }
+            return sb.ToString();
+        }
+
         string WriteBuiltInAssets()
         {
             string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"StreamLite\assets");
             Directory.CreateDirectory(dir);
-            File.WriteAllText(Path.Combine(dir, "home.html"), BuiltInHomeHtml, Encoding.UTF8);
+            File.WriteAllText(Path.Combine(dir, "home.html"), BuiltInHomeHtml.Replace("__CUSTOM_CARDS__", BuildCustomLaunchpadCardsHtml()), Encoding.UTF8);
             File.WriteAllText(Path.Combine(dir, "lab.html"), BuiltInLabHtml, Encoding.UTF8);
             return dir;
         }
@@ -2483,7 +2769,8 @@ namespace StreamLite
                     .Replace("__PURE_DRM__", _settings.PureDrm ? "true" : "false")
                     .Replace("__QUALITY_TARGET__", EffectiveQualityTarget())
                     .Replace("__AUDIO_ONLY__", _settings.AudioOnly ? "true" : "false")
-                    .Replace("__SHIELD_ON__", _settings.ShieldOn ? "true" : "false");
+                    .Replace("__SHIELD_ON__", _settings.ShieldOn ? "true" : "false")
+                    .Replace("__SPONSOR_BLOCK__", _settings.SponsorBlock ? "true" : "false");
                 await cw.AddScriptToExecuteOnDocumentCreatedAsync(script);
 
                 for (int i = 0; i < AdUrlPatterns.Length; i++) cw.AddWebResourceRequestedFilter(AdUrlPatterns[i], CoreWebView2WebResourceContext.All);
@@ -2544,11 +2831,60 @@ namespace StreamLite
             catch (Exception ex) { MessageBox.Show("WebView2 Init failed:\n" + ex.Message, "StreamLite", MessageBoxButtons.OK, MessageBoxIcon.Error); }
         }
 
+        void HandleLaunchpadMessage(string raw)
+        {
+            try
+            {
+                var m = _json.Deserialize<Dictionary<string, object>>(raw);
+                if (m == null) return;
+                string typ = GetStr(m, "type", "");
+                if (typ == "addSite")
+                {
+                    string name = GetStr(m, "name", "").Replace("|", " ").Trim();
+                    string url = GetStr(m, "url", "").Replace("|", "").Trim();
+                    if (!string.IsNullOrEmpty(name) && url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var list = LoadCustomSites();
+                        if (!list.Exists(x => string.Equals(x[1], url, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            list.Add(new[] { name, url });
+                            Directory.CreateDirectory(Path.GetDirectoryName(LaunchpadIniPath));
+                            var lines = new List<string>();
+                            foreach (var x in list) lines.Add(x[0] + "|" + x[1]);
+                            File.WriteAllLines(LaunchpadIniPath, lines.ToArray(), Encoding.UTF8);
+                            WriteBuiltInAssets();
+                            if (_wv != null && _wv.CoreWebView2 != null) _wv.CoreWebView2.Reload();
+                        }
+                    }
+                }
+                else if (typ == "removeSite")
+                {
+                    string url = GetStr(m, "url", "").Trim();
+                    var list = LoadCustomSites();
+                    if (list.RemoveAll(x => string.Equals(x[1], url, StringComparison.OrdinalIgnoreCase)) > 0)
+                    {
+                        var lines = new List<string>();
+                        foreach (var x in list) lines.Add(x[0] + "|" + x[1]);
+                        File.WriteAllLines(LaunchpadIniPath, lines.ToArray(), Encoding.UTF8);
+                        WriteBuiltInAssets();
+                        if (_wv != null && _wv.CoreWebView2 != null) _wv.CoreWebView2.Reload();
+                    }
+                }
+            }
+            catch { }
+        }
+
         void ParseStatJson(string raw)
         {
             try
             {
-                if (string.IsNullOrEmpty(raw) || !raw.Contains("\"type\":\"stat\"")) return;
+                if (string.IsNullOrEmpty(raw)) return;
+                if (raw.Contains("\"type\":\"addSite\"") || raw.Contains("\"type\":\"removeSite\""))
+                {
+                    HandleLaunchpadMessage(raw);
+                    return;
+                }
+                if (!raw.Contains("\"type\":\"stat\"")) return;
                 var m = _json.Deserialize<Dictionary<string, object>>(raw); if (m == null) return;
                 long w = GetLong(m, "w"), h = GetLong(m, "h"), tot = GetLong(m, "tot"), drop = GetLong(m, "drop");
                 _lastVideoStat = (w > 0 && h > 0) ? string.Format("{0}x{1} (drop {2}/{3})", w, h, drop, tot) : "No active video";

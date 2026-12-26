@@ -3,6 +3,16 @@
 All notable changes to **StreamLite** are documented in this file.
 Releases are published at https://github.com/raidodex/StreamLite/releases.
 
+## [1.2.0] - 2026-12-26
+
+Major playback automation, mini PiP windowing, and launchpad customization release.
+
+- **Privacy-Preserving SponsorBlock Auto-Skip (`SponsorBlock = true`):** Computes the 4-hex SHA-256 prefix of the YouTube video ID locally via Web Crypto (`crypto.subtle`) and skips sponsor / self-promo / interaction segments seamlessly inside `WebView2` with an on-player toast indicator and live `SponsorBlock Skip` toggle in the controls menu.
+- **Always-on-Top Mini PiP Mode (`F10` / `Ctrl+Shift+P` / `PiP` pill):** Snaps StreamLite into a compact `520x316` corner always-on-top mini-player with relaxed bounds, restoring previous geometry cleanly on exit.
+- **Custom Launchpad Tiles (`launchpad.ini`):** Pin custom streaming URLs (Jellyfin, Plex, Crunchyroll, Kick, or regional DRM platforms) directly onto the Home Launchpad (`+ Add Stream`) with per-tile remove buttons and persistent local storage.
+- **1-Click Built-In `mpv` + `yt-dlp` Installer:** Missing `mpv` now offers one-click automatic `winget` installation (`shinchiro.mpv` + `yt-dlp.yt-dlp`) and dynamically illuminates `▶ mpv` in place without restarting StreamLite.
+- **On-Demand Update Check:** Added an `Updates` pill inside the controls popover querying GitHub `releases/latest` only when clicked.
+
 ## [1.1.1] - 2026-12-26
 
 Reliability, process-cleanup, `mpv` handoff, and packaging manifest patch release.

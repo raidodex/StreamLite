@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | :--- | :--- |
-| `1.1.x` | Yes (current: `v1.1.1`) |
+| `1.2.x` | Yes (current: `v1.2.0`) |
 
 ## Security & DRM Boundaries
 
@@ -12,14 +12,14 @@
 - **Zero Kernel Drivers:** StreamLite installs no kernel drivers (`WinRing0.sys` or custom `.sys`) and runs cleanly with Standard User privileges, Microsoft Defender, Secure Boot, and HVCI Memory Integrity enabled.
 - **Single-File Auditable Source:** All C# logic lives cleanly in [StreamLite.cs](StreamLite.cs) and builds via Windows' built-in `.NET Framework 4.x` compiler (`csc.exe`).
 
-## Release Checksums (v1.1.1)
+## Release Checksums (v1.2.0)
 
-- **`StreamLite-v1.1.1-win-x64.zip`** (`516,916` bytes)
-  - SHA-256: `918E11AFC156F0C0F57560A2F74E9DDA8609AA56567509433F31ED9EF4AA004C`
-  - VirusTotal lookup: https://www.virustotal.com/gui/file/918e11afc156f0c0f57560a2f74e9dda8609aa56567509433f31ed9ef4aa004c
-- **`StreamLite.exe`** (`322,560` bytes)
-  - SHA-256: `B84FCBAAE29D51F1D83BFE747EF1670A1F1D3E6039572D977EEC2AF249A1F238`
-  - VirusTotal lookup: https://www.virustotal.com/gui/file/b84fcbaae29d51f1d83bfe747ef1670a1f1d3e6039572d977eec2af249a1f238
+- **`StreamLite-v1.2.0-win-x64.zip`** (`524,833` bytes)
+  - SHA-256: `E5094DD15E62D1CA8B9B8441853733B6F17C8133B4A6FDA777888CC548C7F32D`
+  - VirusTotal lookup: https://www.virustotal.com/gui/file/e5094dd15e62d1ca8b9b8441853733b6f17c8133b4a6fda777888cc548c7f32d
+- **`StreamLite.exe`** (`351,232` bytes)
+  - SHA-256: `F0C7723E8851021DDD2B9A3DC232447E68A72E9253C5201744DD8EDAC845F6B0`
+  - VirusTotal lookup: https://www.virustotal.com/gui/file/f0c7723e8851021ddd2b9a3dc232447e68a72e9253c5201744dd8edac845f6b0
 
 *(Release executables are currently unsigned open-source builds; SmartScreen may show "Unknown publisher". You can verify hashes above or compile straight from source via `build_streamlite.ps1`.)*
 
