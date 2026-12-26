@@ -1,12 +1,12 @@
 {
-    "version": "1.2.0",
-    "description": "Ultra-low-wattage dual-engine cinema & PlayReady SL3000 streaming shell for Windows 10/11 laptops.",
+    "version": "1.2.1",
+    "description": "Lightweight dual-engine WebView2, mpv, and docked-Edge Windows streaming shell pinned to iGPU.",
     "homepage": "https://getstreamlite.vercel.app",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/raidodex/StreamLite/releases/download/v1.2.0/StreamLite-v1.2.0-win-x64.zip",
-            "hash": "e5094dd15e62d1ca8b9b8441853733b6f17c8133b4a6fda777888cc548c7f32d"
+            "url": "https://github.com/raidodex/StreamLite/releases/download/v1.2.1/StreamLite-v1.2.1-win-x64.zip",
+            "hash": "7b712c58b6587572b2547f84ca4b53c3f38d55a9941df695f37dced47ff56991"
         }
     },
     "bin": "StreamLite.exe",
@@ -16,6 +16,7 @@
             "StreamLite"
         ]
     ],
+    "notes": "Settings and WebView2 profile data are stored in %LOCALAPPDATA%\\StreamLite. Optional mpv handoff: winget install shinchiro.mpv yt-dlp.yt-dlp",
     "checkver": {
         "github": "https://github.com/raidodex/StreamLite"
     },
