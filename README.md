@@ -86,8 +86,13 @@ Zero DRM bypasses. Zero spoofing. Zero kernel drivers. Built strictly for low po
 *(Includes [SECURITY.md](SECURITY.md) transparency notes and [CHANGELOG.md](CHANGELOG.md) history.)*
 
 ### Quick Install
-1. **Manual Portable ZIP:** Download `StreamLite-v1.2.1-win-x64.zip` from [GitHub Releases](https://github.com/raidodex/StreamLite/releases) or [getstreamlite.vercel.app](https://getstreamlite.vercel.app), extract to any folder you own, and launch `StreamLite.exe` (no admin required).
-2. **Optional `mpv` + `yt-dlp` (Recommended for lowest YouTube/Twitch watt draw):**
+1. **Via Scoop (Canonical Bucket):**
+   ```powershell
+   scoop bucket add raidodex https://github.com/raidodex/scoop-bucket
+   scoop install raidodex/streamlite
+   ```
+2. **Manual Portable ZIP:** Download `StreamLite-v1.2.1-win-x64.zip` from [GitHub Releases](https://github.com/raidodex/StreamLite/releases) or [getstreamlite.vercel.app](https://getstreamlite.vercel.app), extract to any folder you own, and launch `StreamLite.exe` (no admin required).
+3. **Optional `mpv` + `yt-dlp` (Recommended for lowest YouTube/Twitch watt draw):**
    ```powershell
    winget install shinchiro.mpv yt-dlp.yt-dlp
    ```
