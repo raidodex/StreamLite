@@ -3,6 +3,15 @@
 All notable changes to **StreamLite** are documented in this file.
 Releases are published at https://github.com/raidodex/StreamLite/releases.
 
+## [1.1.1] - 2026-12-26
+
+Reliability, process-cleanup, `mpv` handoff, and packaging manifest patch release.
+
+- **WebView2 Child Process Sweep (`TerminateRemainingWvTree`):** Captures `CoreWebView2.BrowserProcessId` prior to disposal in `DisposeWebView()` and terminates lingering `msedgewebview2.exe` processes synchronously on app exit (and asynchronously on DRM engine switches), eliminating orphaned background processes.
+- **Expanded Fast `▶ mpv` Stream Pre-Resolution:** Extends background `yt-dlp -g` URL extraction beyond `youtube.com` to `youtu.be` short links and `twitch.tv` streams so 1-click native playback starts fast across both platforms, and surfaces a clear warning dialog if `mpv` fails to spawn.
+- **Snappier DRM Dock Teardown:** Trims synchronous close waits in `CloseDockedEdge()` (`6 x 35ms` + `140ms`) for faster shutdown and switching.
+- **Synced Packaging & Studio Links:** Updated Scoop (`scoop/streamlite.json`) and WinGet (`packaging/winget/`) manifests to `v1.1.1` with current SHA-256 hashes and linked `README.md` cleanly to `getstreamlite.vercel.app`, `raidodex.vercel.app`, and `bit-lens-v1.vercel.app`.
+
 ## [1.1.0] - 2026-12-25
 
 Major responsiveness, navigation, clean-shutdown, and faster `mpv` handoff update.

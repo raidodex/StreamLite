@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Ultra-Low-Wattage Cinema & Hardware PlayReady SL3000 Player for Windows")]
 [assembly: AssemblyProduct("StreamLite")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 StreamLite Contributors (MIT License)")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyFileVersion("1.1.1.0")]
 
 namespace StreamLite
 {
@@ -1939,7 +1939,11 @@ namespace StreamLite
 
                 // Fast direct stream extraction skips mpv Lua hook boot delay & reuses on-disk player cache
                 string[] resolved = null;
-                if (!string.IsNullOrEmpty(ytdl) && url.IndexOf("youtube.com", StringComparison.OrdinalIgnoreCase) >= 0)
+                bool canPreResolve =
+                    url.IndexOf("youtube.com", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    url.IndexOf("youtu.be", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    url.IndexOf("twitch.tv", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!string.IsNullOrEmpty(ytdl) && canPreResolve)
                 {
                     string ytCache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"StreamLite\ytdlp-cache");
                     Directory.CreateDirectory(ytCache);
@@ -2001,7 +2005,10 @@ namespace StreamLite
                 }
                 Process.Start(new ProcessStartInfo(mpv, mpvArgs) { UseShellExecute = false });
             }
-            catch { }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Failed to launch mpv:\n" + ex.Message, "StreamLite · Native mpv", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
             finally
             {
                 _bar.MpvBusy = false; _bar.Invalidate();
@@ -2259,13 +2266,13 @@ namespace StreamLite
                 if (_dockEdgeHwnd != IntPtr.Zero && Native.IsWindow(_dockEdgeHwnd))
                 {
                     Native.PostMessageW(_dockEdgeHwnd, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
-                    for (int i = 0; i < 8 && Native.IsWindow(_dockEdgeHwnd); i++) System.Threading.Thread.Sleep(50);
+                    for (int i = 0; i < 6 && Native.IsWindow(_dockEdgeHwnd); i++) System.Threading.Thread.Sleep(35);
                 }
                 if (_dockEdgeRootPid != 0)
                 {
                     var tree = GetProcessTreePids(_dockEdgeRootPid); tree.Add(_dockEdgeRootPid);
                     foreach (uint pid in tree) try { using (var p = Process.GetProcessById((int)pid)) if (string.Equals(p.ProcessName, "msedge", StringComparison.OrdinalIgnoreCase) && !p.HasExited) p.CloseMainWindow(); } catch { }
-                    System.Threading.Thread.Sleep(220);
+                    System.Threading.Thread.Sleep(140);
                     foreach (uint pid in tree) try { using (var p = Process.GetProcessById((int)pid)) if (string.Equals(p.ProcessName, "msedge", StringComparison.OrdinalIgnoreCase) && !p.HasExited) p.Kill(); } catch { }
                 }
             }
@@ -2376,7 +2383,23 @@ namespace StreamLite
             Native.SetWindowPos(Handle, activePair ? (TopMost ? Native.HWND_TOPMOST : Native.HWND_TOP) : Native.HWND_NOTOPMOST, er.Left, barY, er.Width, BarHeight, Native.SWP_NOACTIVATE | Native.SWP_SHOWWINDOW);
         }
 
-        void DisposeWebView() { if (_wv != null) { try { Controls.Remove(_wv); } catch { } try { _wv.Dispose(); } catch { } _wv = null; } _wvInitialized = false; }
+        void DisposeWebView()
+        {
+            uint wvPid = 0;
+            if (_wv != null)
+            {
+                try { if (_wv.CoreWebView2 != null) wvPid = _wv.CoreWebView2.BrowserProcessId; } catch { }
+                try { Controls.Remove(_wv); } catch { }
+                try { _wv.Dispose(); } catch { }
+                _wv = null;
+            }
+            _wvInitialized = false;
+            if (wvPid != 0)
+            {
+                if (_exiting) TerminateRemainingWvTree(wvPid);
+                else Task.Run(() => TerminateRemainingWvTree(wvPid));
+            }
+        }
 
         async Task EnsureWebViewLoadedAsync(string url)
         {
