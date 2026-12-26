@@ -5,11 +5,29 @@ $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { $csc = (Get-Command csc.exe -ErrorAction SilentlyContinue).Source }
 if (-not $csc -or -not (Test-Path $csc)) { throw '.NET Framework 4.x csc.exe not found.' }
 
+$nupkgSha256 = 'EF128016DD1E51C59178C827ED5B8AA3322C57AFA8675D930F8109505542AD74'
+$nupkgSha512 = 'A432D2AE9CA66B7C723865E5C37028C32ED771E05D7896EE919CCA2D574F085BF27E79FC3EB08BCA5327E9CE39EA36B44DC38E6A5F0875009538D0D153638693'
+
 $needed = @(
-    @{ Name = 'Microsoft.Web.WebView2.Core.dll'; NuGetRel = 'lib\net45\Microsoft.Web.WebView2.Core.dll' },
-    @{ Name = 'Microsoft.Web.WebView2.WinForms.dll'; NuGetRel = 'lib\net45\Microsoft.Web.WebView2.WinForms.dll' },
-    @{ Name = 'WebView2Loader.dll'; NuGetRel = 'runtimes\win-x64\native\WebView2Loader.dll' }
+    @{ Name = 'Microsoft.Web.WebView2.Core.dll'; NuGetRel = 'lib\net45\Microsoft.Web.WebView2.Core.dll'; Sha256 = '7C269AF2B6FF690BCB65D7812DB82843112B9BC0DCDF5B304E99255996A8C1B4' },
+    @{ Name = 'Microsoft.Web.WebView2.WinForms.dll'; NuGetRel = 'lib\net45\Microsoft.Web.WebView2.WinForms.dll'; Sha256 = '4F5D619636A3121BF5F35CC5D1111196BE62AE2EF568318CD07B9C02C3F7A3B9' },
+    @{ Name = 'WebView2Loader.dll'; NuGetRel = 'runtimes\win-x64\native\WebView2Loader.dll'; Sha256 = '1F278B330448CEFCCFBC2691FAE525B9DFD47E4768F1286857E45EA0DF07FF3F' }
 )
+
+function Assert-FileHash([string]$path, [string]$alg, [string]$expected) {
+    $actual = (Get-FileHash $path -Algorithm $alg).Hash
+    if ($actual -ne $expected) {
+        throw "$alg mismatch for ${path}: expected $expected, got $actual"
+    }
+}
+
+function Assert-MicrosoftSignedDll([string]$path, [string]$expectedSha256) {
+    Assert-FileHash $path 'SHA256' $expectedSha256
+    $sig = Get-AuthenticodeSignature $path
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft Corporation') {
+        throw "Authenticode signature check failed for ${path}: Status=$($sig.Status) Subject=$($sig.SignerCertificate.Subject)"
+    }
+}
 
 function Find-Wv2File([string]$fileName, [string]$nuRel) {
     $candidates = @(
@@ -41,9 +59,16 @@ function Find-Wv2File([string]$fileName, [string]$nuRel) {
 $missing = @()
 foreach ($n in $needed) {
     $dst = Join-Path $dir $n.Name
-    if (-not (Test-Path $dst)) {
+    if (Test-Path $dst) {
+        Assert-MicrosoftSignedDll $dst $n.Sha256
+    } else {
         $found = Find-Wv2File $n.Name $n.NuGetRel
-        if ($found) { Copy-Item $found $dst -Force } else { $missing += $n }
+        if ($found) {
+            Assert-MicrosoftSignedDll $found $n.Sha256
+            Copy-Item $found $dst -Force
+        } else {
+            $missing += $n
+        }
     }
 }
 
@@ -53,12 +78,16 @@ if ($missing.Count -gt 0) {
     if (Test-Path $tmpPkg) { Remove-Item -Recurse -Force $tmpPkg }
     New-Item -ItemType Directory -Force -Path $tmpPkg | Out-Null
     $nupkg = Join-Path $tmpPkg 'Microsoft.Web.WebView2.zip'
-    Invoke-WebRequest -UseBasicParsing -Uri 'https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.2903.40' -OutFile $nupkg
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.2903.40/microsoft.web.webview2.1.0.2903.40.nupkg' -OutFile $nupkg
+    Assert-FileHash $nupkg 'SHA256' $nupkgSha256
+    Assert-FileHash $nupkg 'SHA512' $nupkgSha512
     Expand-Archive -Path $nupkg -DestinationPath (Join-Path $tmpPkg 'ext') -Force
     New-Item -ItemType Directory -Force -Path $libDir | Out-Null
     foreach ($n in $needed) {
         $srcFile = Join-Path (Join-Path $tmpPkg 'ext') $n.NuGetRel
         if (-not (Test-Path $srcFile)) { throw "Missing $($n.Name) inside WebView2 package." }
+        Assert-MicrosoftSignedDll $srcFile $n.Sha256
         Copy-Item $srcFile (Join-Path $libDir $n.Name) -Force
         Copy-Item $srcFile (Join-Path $dir $n.Name) -Force
     }

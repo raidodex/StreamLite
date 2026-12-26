@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | :--- | :--- |
-| `1.2.x` | Yes (current: `v1.2.0`) |
+| `1.2.x` | Yes (current target: `v1.2.1`; prior release: `v1.2.0`) |
 
 ## Security & DRM Boundaries
 
@@ -12,16 +12,14 @@
 - **Zero Kernel Drivers:** StreamLite installs no kernel drivers (`WinRing0.sys` or custom `.sys`) and runs cleanly with Standard User privileges, Microsoft Defender, Secure Boot, and HVCI Memory Integrity enabled.
 - **Single-File Auditable Source:** All C# logic lives cleanly in [StreamLite.cs](StreamLite.cs) and builds via Windows' built-in `.NET Framework 4.x` compiler (`csc.exe`).
 
-## Release Checksums (v1.2.0)
+## Executable Checksum (v1.2.1)
 
-- **`StreamLite-v1.2.0-win-x64.zip`** (`524,833` bytes)
-  - SHA-256: `E5094DD15E62D1CA8B9B8441853733B6F17C8133B4A6FDA777888CC548C7F32D`
-  - VirusTotal lookup: https://www.virustotal.com/gui/file/e5094dd15e62d1ca8b9b8441853733b6f17c8133b4a6fda777888cc548c7f32d
-- **`StreamLite.exe`** (`351,232` bytes)
-  - SHA-256: `F0C7723E8851021DDD2B9A3DC232447E68A72E9253C5201744DD8EDAC845F6B0`
-  - VirusTotal lookup: https://www.virustotal.com/gui/file/f0c7723e8851021ddd2b9a3dc232447e68a72e9253c5201744dd8edac845f6b0
+See `SHA256SUMS.txt` alongside the release archive for the exact `StreamLite-v1.2.1-win-x64.zip` archive size and SHA-256 checksum.
 
-*(Release executables are currently unsigned open-source builds; SmartScreen may show "Unknown publisher". You can verify hashes above or compile straight from source via `build_streamlite.ps1`.)*
+- **`StreamLite.exe`** (`356,352` bytes)
+  - SHA-256: `44F6C93A4A521F9C9EFA7642A158F8F7912896DB5A6B45B0A41E7CA6FB0C1A25`
+
+*(New or unsigned downloads may trigger Windows Defender SmartScreen warnings; SmartScreen depends on publisher and file-hash reputation, and unsigned executables cannot accumulate publisher certificate reputation. Verify the published SHA-256 hashes above or compile straight from source via `build_streamlite.ps1`.)*
 
 ## Reporting a Vulnerability
 

@@ -3,6 +3,17 @@
 All notable changes to **StreamLite** are documented in this file.
 Releases are published at https://github.com/raidodex/StreamLite/releases.
 
+## [1.2.1] - 2026-12-26
+
+CLI/URL security hardening, verified build-time WebView2 NuGet pinning, process-launch integration tests, and documentation alignment release.
+
+- **Security Hardening (`StreamLiteSecurity`):**
+  - Enforced strict `http/https` URI normalization (`TryNormalizeHttpUrl`, rejecting leading `-`, dot-only hosts, embedded quotes, whitespace, and control characters), strict CLI `--url` / startup argument normalization (`TryNormalizeCliUrl` + `ResolveStartupArgs`, falling back safely to Home on missing `--url` values, unsupported schemes, malformed inputs, or control characters without swallowing adjacent flags), strict navigation scheme allowlists (`diag.streamlite.local` + exact `edge://gpu` / `edge://media-internals`, blocking slashless/slashed `javascript:`, `vbscript:`, `file:`, `data:`, and `ms-*`), top-level `NavigationStarting` redirect enforcement (`IsAllowedWebViewTopLevelUri`), and strict `--app=` / Launchpad / `NewWindowRequested` URL validation.
+  - Hardened Win32 `CommandLineToArgvW` quoting (`EscapeQuotedArgValue`, doubling trailing backslashes before closing quotes across `cfgDir`, `cacheDir`, URLs, and `--force-media-title`), inserted `--` end-of-options delimiters in `FormatYtdlpArgs`, `FormatMpvResolvedArgs`, and `FormatMpvFallbackArgs`, rejected partial/malicious multi-line `yt-dlp` stdout batches (`TryParseResolvedStreams`), and routed `LaunchCurrentInMpv` cleanly through tested handoff builders (`ExecuteMediaHandoff`).
+  - Replaced Regex updater parsing with `JavaScriptSerializer`-based `TryParseLatestReleaseJson` verifying `https://github.com/.../releases/tag/...`.
+- **Non-Circular Build Verification (`build_streamlite.ps1`):** Pinned `Microsoft.Web.WebView2 1.0.2903.40` `.nupkg` SHA-256 + SHA-512 (matching NuGet catalog metadata) and verified Microsoft Corporation Authenticode signatures (`Status=Valid`) + exact SHA-256 checksums across all three WebView2 DLLs (`Core.dll`, `WinForms.dll`, `WebView2Loader.dll`).
+- **Testing & Documentation Honesty:** Added `tests/StreamLiteTests.cs` + `tests/ArgSpy.cs` (`129` unit + real Win32 `CreateProcess` argv + CLI `--url`/redirect policy tests), local `.github/workflows/ci.yml` (`unverified on GitHub Actions until pushed`), `scripts/benchmark_streamlite_vs_edge.ps1`, clarified PnP `D3` sleep wording, and bundled `SECURITY.md` + `CHANGELOG.md` in release archives.
+
 ## [1.2.0] - 2026-12-26
 
 Major playback automation, mini PiP windowing, and launchpad customization release.

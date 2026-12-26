@@ -9,7 +9,7 @@ labels: bug
 A clear description of what happened (service URL, docked vs WebView2 vs `mpv`).
 
 **System details**
-- StreamLite version: `v1.0.0`
+- StreamLite version (`e.g. v1.2.1`):
 - Windows version:
 - CPU & iGPU / dGPU:
 - Power state: AC or Unplugged Battery

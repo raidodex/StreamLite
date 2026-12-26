@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
     Launches Netflix in an ultra-minimal chromeless Microsoft Edge App window pinned to integrated GPU
-    so Netflix serves hardware-secure PlayReady SL3000 (1080p HW decode) without full-browser tab bloat.
+    so DRM stays isolated in Edge without full-browser tab bloat (actual streaming resolution depends on provider/HDCP/tier).
 #>
 $ErrorActionPreference = 'Stop'
 $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
 if (-not (Test-Path $edge)) { $edge = "${env:ProgramFiles}\Microsoft\Edge\Application\msedge.exe" }
 if (-not (Test-Path $edge)) { throw "Microsoft Edge not found." }
 
-# Pin msedge.exe to iGPU (GpuPreference=1) + Windowed Flip-Model MPO so dGPU stays D3cold
+# Pin msedge.exe to iGPU (GpuPreference=1) + Windowed Flip-Model MPO so dGPU avoids spurious wakes (D3 sleep)
 $gpuReg = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
 if (-not (Test-Path $gpuReg)) { New-Item -Path $gpuReg -Force | Out-Null }
 New-ItemProperty -Path $gpuReg -Name $edge -Value 'SwapEffectUpgradeEnable=1;GpuPreference=1;' -PropertyType String -Force | Out-Null

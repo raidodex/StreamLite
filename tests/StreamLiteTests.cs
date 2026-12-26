@@ -1,0 +1,336 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using StreamLite;
+
+namespace StreamLiteTests
+{
+    static class TestRunner
+    {
+        static int _passed = 0;
+        static int _failed = 0;
+
+        static void AssertTrue(bool cond, string name)
+        {
+            if (cond) { _passed++; Console.WriteLine("[PASS] " + name); }
+            else { _failed++; Console.WriteLine("[FAIL] " + name); }
+        }
+
+        static void AssertEqual(string expected, string actual, string name)
+        {
+            if (string.Equals(expected, actual, StringComparison.Ordinal))
+            { _passed++; Console.WriteLine("[PASS] " + name); }
+            else
+            {
+                _failed++;
+                Console.WriteLine(string.Format("[FAIL] {0}: expected <{1}>, got <{2}>", name, expected ?? "null", actual ?? "null"));
+            }
+        }
+
+        static List<List<string>> ParseSpyLog(string logPath)
+        {
+            var invocations = new List<List<string>>();
+            if (!File.Exists(logPath)) return invocations;
+            List<string> cur = null;
+            foreach (string line in File.ReadAllLines(logPath, Encoding.UTF8))
+            {
+                if (line.StartsWith("RAW_CMD=", StringComparison.Ordinal))
+                {
+                    cur = new List<string>();
+                }
+                else if (line.StartsWith("ARG[", StringComparison.Ordinal) && cur != null)
+                {
+                    int eq = line.IndexOf('=');
+                    if (eq >= 0) cur.Add(line.Substring(eq + 1));
+                }
+                else if (line == "---END---" && cur != null)
+                {
+                    invocations.Add(cur);
+                    cur = null;
+                }
+            }
+            return invocations;
+        }
+
+        static string RunArgSpyProcess(string spyExe, string args, string spyLogPath, string mockStdout)
+        {
+            var psi = new ProcessStartInfo(spyExe, args)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = mockStdout != null,
+                CreateNoWindow = true
+            };
+            psi.EnvironmentVariables["STREAMLITE_TEST_SPY_LOG"] = spyLogPath;
+            if (mockStdout != null)
+                psi.EnvironmentVariables["STREAMLITE_TEST_YTDLP_OUT"] = mockStdout;
+            else
+                psi.EnvironmentVariables.Remove("STREAMLITE_TEST_YTDLP_OUT");
+
+            using (var pr = Process.Start(psi))
+            {
+                string output = mockStdout != null ? pr.StandardOutput.ReadToEnd() : "";
+                if (!pr.WaitForExit(10000) || pr.ExitCode != 0)
+                    throw new InvalidOperationException("ArgSpy process failed");
+                return output;
+            }
+        }
+
+        static void RunProcessIntegrationTests()
+        {
+            string exeDir = Path.GetDirectoryName(typeof(TestRunner).Assembly.Location) ?? ".";
+            string spyExe = Environment.GetEnvironmentVariable("STREAMLITE_ARGSPY_EXE");
+            if (string.IsNullOrEmpty(spyExe)) spyExe = Path.Combine(exeDir, "ArgSpy.exe");
+            AssertTrue(File.Exists(spyExe), "Integration prerequisite: ArgSpy.exe exists at " + spyExe);
+            if (!File.Exists(spyExe)) return;
+
+            string tempRoot = Path.Combine(Path.GetTempPath(), "StreamLiteTests_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempRoot);
+            string cfgWithSpaceAndSlash = Path.Combine(tempRoot, "My Profile") + "\\";
+            string cacheWithSpaceAndSlash = Path.Combine(tempRoot, "YT Cache") + "\\";
+            try
+            {
+                // A. Resolved 2-stream handoff with spaces/%20, quotes, control chars, Unicode & trailing backslash in title
+                string logA = Path.Combine(tempRoot, "spy_a.log");
+                string mockOutA = "https://rr3---sn.example.com/videoplayback?mime=video%2Fwebm&redir=https%3A%2F%2Fcdn.example%2Fv\n"
+                                + "https://rr3---sn.example.com/audioplayback?x=%20&lang=en\n";
+                bool okA = StreamLiteSecurity.ExecuteMediaHandoff(
+                    "https://www.youtube.com/watch?v=u123&q=hello world&x=%20",
+                    "Caf\u00e9 \u65e5\u672c\u8a9e \"Hero\" \r\n \\ · StreamLite",
+                    cfgWithSpaceAndSlash,
+                    cacheWithSpaceAndSlash,
+                    spyExe, spyExe, @"C:\Tools\Node Dir\node.exe",
+                    "bestvideo+bestaudio",
+                    42,
+                    true,
+                    (exe, yArgs) => RunArgSpyProcess(exe, yArgs, logA, mockOutA),
+                    (exe, mArgs) => RunArgSpyProcess(exe, mArgs, logA, null));
+                AssertTrue(okA, "ArgSpy Case A: ExecuteMediaHandoff returns true for spaces/%20/Unicode/trailing-backslash");
+
+                var invA = ParseSpyLog(logA);
+                AssertEqual("2", invA.Count.ToString(), "ArgSpy Case A: spawns ytdlp then mpv (2 OS processes)");
+                if (invA.Count == 2)
+                {
+                    var yArgv = invA[0];
+                    var mArgv = invA[1];
+                    AssertEqual(cacheWithSpaceAndSlash.TrimEnd('\\') + "\\", yArgv[yArgv.IndexOf("--cache-dir") + 1], "ArgSpy Case A: ytdlp --cache-dir preserves space and trailing backslash via CommandLineToArgvW");
+                    AssertEqual("--", yArgv[yArgv.Count - 2], "ArgSpy Case A: ytdlp puts -- before target URL");
+                    AssertEqual("https://www.youtube.com/watch?v=u123&q=hello%20world&x=%20", yArgv[yArgv.Count - 1], "ArgSpy Case A: ytdlp receives space-encoded normalized URL cleanly");
+
+                    AssertEqual("--config-dir=" + cfgWithSpaceAndSlash, mArgv[0], "ArgSpy Case A: mpv --config-dir preserves spaces and trailing backslash without breaking subsequent argv");
+                    AssertEqual("--start=42", mArgv[1], "ArgSpy Case A: mpv preserves --start=42");
+                    AssertEqual("--force-media-title=Caf\u00e9 \u65e5\u672c\u8a9e 'Hero'  \\", mArgv[2], "ArgSpy Case A: mpv title keeps Unicode & trailing backslash intact without quote breakout");
+                    AssertEqual("--audio-file=https://rr3---sn.example.com/audioplayback?x=%20&lang=en", mArgv[3], "ArgSpy Case A: mpv receives normalized resolved audio URL");
+                    AssertEqual("--", mArgv[4], "ArgSpy Case A: mpv keeps -- end-of-options delimiter intact");
+                    AssertEqual("https://rr3---sn.example.com/videoplayback?mime=video%2Fwebm&redir=https%3A%2F%2Fcdn.example%2Fv", mArgv[5], "ArgSpy Case A: mpv receives normalized redirected video URL");
+                }
+
+                // B. Malicious yt-dlp output (flag injection on line 2 + file:// URL + >2 lines) forces safe fallback
+                string[] badYtdlpOutputs = new[]
+                {
+                    "https://cdn.example.com/good.mp4\n--gpu-launcher=calc.exe\n",
+                    "https://cdn.example.com/good.mp4\nfile:///C:/Windows/System32/cmd.exe\n",
+                    "javascript:alert(1)\n",
+                    "https://cdn.example.com/1.mp4\nhttps://cdn.example.com/2.m4a\n--extra-injected\n",
+                };
+                for (int i = 0; i < badYtdlpOutputs.Length; i++)
+                {
+                    string logB = Path.Combine(tempRoot, "spy_b_" + i + ".log");
+                    bool okB = StreamLiteSecurity.ExecuteMediaHandoff(
+                        "https://www.youtube.com/watch?v=safe99",
+                        "Safe \\ Title",
+                        cfgWithSpaceAndSlash,
+                        cacheWithSpaceAndSlash,
+                        spyExe, spyExe, null, "best", 0, true,
+                        (exe, yArgs) => RunArgSpyProcess(exe, yArgs, logB, badYtdlpOutputs[i]),
+                        (exe, mArgs) => RunArgSpyProcess(exe, mArgs, logB, null));
+                    AssertTrue(okB, "ArgSpy Case B" + i + ": falls back cleanly without crash");
+                    var invB = ParseSpyLog(logB);
+                    AssertEqual("2", invB.Count.ToString(), "ArgSpy Case B" + i + ": executes fallback mpv without accepting malicious resolved line");
+                    if (invB.Count == 2)
+                    {
+                        var mArgv = invB[1];
+                        AssertTrue(!mArgv.Exists(a => a.IndexOf("--gpu-launcher", StringComparison.OrdinalIgnoreCase) >= 0), "ArgSpy Case B" + i + ": zero injected --gpu-launcher in mpv argv");
+                        AssertTrue(!mArgv.Exists(a => a.IndexOf("file://", StringComparison.OrdinalIgnoreCase) >= 0), "ArgSpy Case B" + i + ": zero file:// in mpv argv");
+                        AssertTrue(!mArgv.Exists(a => a.IndexOf("cdn.example.com", StringComparison.OrdinalIgnoreCase) >= 0), "ArgSpy Case B" + i + ": rejects partial contaminated batch completely");
+                        AssertEqual("--", mArgv[mArgv.Count - 2], "ArgSpy Case B" + i + ": fallback mpv passes -- delimiter");
+                        AssertEqual("https://www.youtube.com/watch?v=safe99", mArgv[mArgv.Count - 1], "ArgSpy Case B" + i + ": fallback mpv receives original validated page URL");
+                    }
+                }
+
+                // C. Malicious launch URLs & schemes never spawn ANY child process
+                string[] blockedUrls = new[]
+                {
+                    "",
+                    "--gpu-launcher=calc.exe",
+                    "https://example.com/\" --script-opts=x",
+                    "https://example.com/\t--evil",
+                    "https://example.com/\r\n--evil",
+                    "javascript:alert(1)",
+                    "file:///C:/Windows/System32/calc.exe",
+                    "data:text/html,<script>1</script>",
+                    "ftp://example.com/file.mp4",
+                };
+                string logC = Path.Combine(tempRoot, "spy_c.log");
+                int spawnedCount = 0;
+                foreach (string bad in blockedUrls)
+                {
+                    bool launched = StreamLiteSecurity.ExecuteMediaHandoff(
+                        bad, "Bad", cfgWithSpaceAndSlash, cacheWithSpaceAndSlash, spyExe, spyExe, null, "best", 0, true,
+                        (e, a) => { spawnedCount++; return ""; },
+                        (e, a) => { spawnedCount++; });
+                    AssertTrue(!launched, "ArgSpy Case C: blocks launch for <" + (bad ?? "null").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t") + ">");
+                }
+                AssertEqual("0", spawnedCount.ToString(), "ArgSpy Case C: zero child processes spawned for all blocked inputs");
+            }
+            finally
+            {
+                try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true); } catch { }
+            }
+        }
+
+        public static int Main()
+        {
+            string norm;
+
+            // 1. Strict HTTP/HTTPS URL normalization & CLI injection blocking
+            AssertTrue(StreamLiteSecurity.TryNormalizeHttpUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ", out norm), "Accepts clean YouTube HTTPS URL");
+            AssertTrue(StreamLiteSecurity.TryNormalizeHttpUrl("http://localhost:8080/stream", out norm), "Accepts local HTTP stream URL");
+
+            AssertTrue(!StreamLiteSecurity.TryNormalizeHttpUrl("", out norm), "Rejects empty URL");
+            AssertTrue(!StreamLiteSecurity.TryNormalizeHttpUrl("httpfake:evil", out norm), "Rejects httpfake: scheme lookalike");
+            AssertTrue(!StreamLiteSecurity.TryNormalizeHttpUrl("javascript:alert(1)", out norm), "Rejects javascript: URI");
+            AssertTrue(!StreamLiteSecurity.TryNormalizeHttpUrl("file:///C:/Windows/System32/cmd.exe", out norm), "Rejects file: URI");
+            AssertTrue(!StreamLiteSecurity.TryNormalizeHttpUrl("--gpu-launcher=calc.exe", out norm), "Rejects leading-dash flag injection");
+            AssertTrue(!StreamLiteSecurity.TryNormalizeHttpUrl("https://example.com/\" --script-opts=x", out norm), "Rejects raw embedded quote breakout");
+            AssertTrue(!StreamLiteSecurity.TryNormalizeHttpUrl("https://example.com/watch\r\n--evil", out norm), "Rejects newline injection");
+
+            // 2. Navigation target normalization
+            string nav;
+            AssertTrue(StreamLiteSecurity.TryNormalizeNavigationTarget("https://diag.streamlite.local/home.html", out nav), "Allows built-in home URL");
+            AssertTrue(StreamLiteSecurity.TryNormalizeNavigationTarget("edge://gpu", out nav), "Allows exact edge://gpu internal diagnostic");
+            AssertTrue(!StreamLiteSecurity.TryNormalizeNavigationTarget("edge://settings/reset", out nav), "Blocks arbitrary edge:// settings pages");
+            AssertTrue(!StreamLiteSecurity.TryNormalizeNavigationTarget("javascript:fetch('/x')", out nav), "Blocks javascript: in navigation box");
+            AssertTrue(!StreamLiteSecurity.TryNormalizeNavigationTarget("javascript:alert(1)", out nav), "Blocks slashless javascript:alert(1) in navigation box");
+            AssertTrue(!StreamLiteSecurity.TryNormalizeNavigationTarget("vbscript:msgbox(1)", out nav), "Blocks vbscript: in navigation box");
+            AssertTrue(!StreamLiteSecurity.TryNormalizeNavigationTarget("ms-settings:about", out nav), "Blocks ms-settings: URI in navigation box");
+            AssertTrue(!StreamLiteSecurity.TryNormalizeNavigationTarget("data:text/html,<script>alert(1)</script>", out nav), "Blocks data: in navigation box");
+            AssertTrue(StreamLiteSecurity.TryNormalizeNavigationTarget("youtube.com", out nav) && nav.StartsWith("https://youtube.com"), "Upgrades bare domain to HTTPS");
+            AssertTrue(StreamLiteSecurity.TryNormalizeNavigationTarget("ambient rain sleep", out nav) && nav.Contains("search_query=ambient"), "Converts plain phrase into YouTube search query");
+
+            // 2b. CLI --url & top-level WebView2 redirect policy regression tests
+            string cliUrl;
+            AssertTrue(StreamLiteSecurity.TryNormalizeCliUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ", out cliUrl), "CLI accepts valid YouTube HTTPS URL");
+            AssertTrue(StreamLiteSecurity.TryNormalizeCliUrl("https://www.netflix.com/browse", out cliUrl), "CLI accepts valid Netflix HTTPS URL");
+            AssertTrue(StreamLiteSecurity.TryNormalizeCliUrl("https://www.primevideo.com/region/eu/", out cliUrl), "CLI accepts valid Prime Video HTTPS URL");
+            AssertTrue(StreamLiteSecurity.TryNormalizeCliUrl("http://localhost:8080/live", out cliUrl), "CLI accepts valid localhost HTTP URL");
+            AssertTrue(StreamLiteSecurity.TryNormalizeCliUrl("youtube.com/watch?v=abc", out cliUrl) && cliUrl == "https://youtube.com/watch?v=abc", "CLI upgrades valid bare domain to HTTPS");
+
+            string[] badCliInputs = new[]
+            {
+                "",
+                "   ",
+                "javascript:alert(1)",
+                "vbscript:msgbox(1)",
+                "file:///C:/Windows/win.ini",
+                "file:C:\\Windows\\win.ini",
+                "data:text/html,<script>1</script>",
+                "ftp://example.com/file.mp4",
+                "ms-settings:about",
+                "edge://settings/reset",
+                "httpfake:evil",
+                "https://..",
+                "https://.com",
+                "http://[invalid",
+                "://noscheme",
+                "not a valid url",
+                "plainwords",
+                "--gpu-launcher=calc",
+                "https://www.youtube.com/\tfoo",
+                "https://www.youtube.com/\r\nfoo",
+                "\x01https://www.youtube.com/",
+                "https://www.youtube.com/\0"
+            };
+            foreach (string badCli in badCliInputs)
+            {
+                AssertTrue(!StreamLiteSecurity.TryNormalizeCliUrl(badCli, out cliUrl),
+                    "CLI rejects invalid --url target <" + (badCli ?? "null").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t").Replace("\0", "\\0").Replace("\x01", "\\x01") + ">");
+            }
+
+            var sValidYt = StreamLiteSecurity.ResolveStartupArgs(new[] { "--url", "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl);
+            AssertEqual("https://www.youtube.com/watch?v=dQw4w9WgXcQ", sValidYt.StartUrl, "ResolveStartupArgs keeps valid YouTube --url");
+            AssertTrue(!sValidYt.RejectedCliUrl, "ResolveStartupArgs marks valid YouTube --url as accepted");
+
+            var sValidEq = StreamLiteSecurity.ResolveStartupArgs(new[] { "--url=https://www.netflix.com/browse" }, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl);
+            AssertEqual("https://www.netflix.com/browse", sValidEq.StartUrl, "ResolveStartupArgs supports --url= valid Netflix URL");
+            AssertTrue(!sValidEq.RejectedCliUrl, "ResolveStartupArgs marks --url= valid Netflix URL as accepted");
+
+            var sMissingEnd = StreamLiteSecurity.ResolveStartupArgs(new[] { "--url" }, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl);
+            AssertEqual(StreamLiteForm.HomeUrl, sMissingEnd.StartUrl, "ResolveStartupArgs falls back to HomeUrl on dangling --url");
+            AssertTrue(sMissingEnd.RejectedCliUrl, "ResolveStartupArgs flags missing --url argument at end");
+
+            var sMissingBeforeFlag = StreamLiteSecurity.ResolveStartupArgs(new[] { "--verify", "--url", "--home" }, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl);
+            AssertEqual(StreamLiteForm.HomeUrl, sMissingBeforeFlag.StartUrl, "ResolveStartupArgs preserves --home when --url lacks value before flag");
+            AssertTrue(!string.IsNullOrEmpty(sMissingBeforeFlag.VerifyPath) && sMissingBeforeFlag.VerifyPath != "--url", "ResolveStartupArgs does not consume --url as --verify file path");
+            AssertTrue(sMissingBeforeFlag.RejectedCliUrl, "ResolveStartupArgs flags missing --url value before --home");
+
+            var sVerifyHome = StreamLiteSecurity.ResolveStartupArgs(new[] { "--verify", "--home" }, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl);
+            AssertEqual(StreamLiteForm.HomeUrl, sVerifyHome.StartUrl, "ResolveStartupArgs preserves --home after bare --verify");
+            AssertTrue(!string.IsNullOrEmpty(sVerifyHome.VerifyPath) && sVerifyHome.VerifyPath != "--home", "ResolveStartupArgs assigns default report path instead of swallowing --home");
+
+            var sBadJs = StreamLiteSecurity.ResolveStartupArgs(new[] { "--url", "javascript:alert(1)" }, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl);
+            AssertEqual(StreamLiteForm.HomeUrl, sBadJs.StartUrl, "ResolveStartupArgs rejects javascript: --url and falls back to HomeUrl");
+            AssertTrue(sBadJs.RejectedCliUrl, "ResolveStartupArgs flags rejected javascript: --url");
+
+            var sBadCtrl = StreamLiteSecurity.ResolveStartupArgs(new[] { "--url", "https://www.primevideo.com/\t--evil" }, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl);
+            AssertEqual(StreamLiteForm.HomeUrl, sBadCtrl.StartUrl, "ResolveStartupArgs rejects control-char --url and falls back to HomeUrl");
+            AssertTrue(sBadCtrl.RejectedCliUrl, "ResolveStartupArgs flags rejected control-char --url");
+
+            var sPosBad = StreamLiteSecurity.ResolveStartupArgs(new[] { "javascript:alert(1)" }, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl);
+            AssertEqual(StreamLiteForm.HomeUrl, sPosBad.StartUrl, "ResolveStartupArgs ignores positional invalid scheme");
+            AssertTrue(sPosBad.RejectedCliUrl, "ResolveStartupArgs flags rejected positional invalid scheme");
+
+            AssertTrue(StreamLiteSecurity.IsAllowedWebViewTopLevelUri("https://www.primevideo.com/"), "TopLevel allows HTTPS URL");
+            AssertTrue(StreamLiteSecurity.IsAllowedWebViewTopLevelUri("about:blank"), "TopLevel allows about:blank");
+            AssertTrue(StreamLiteSecurity.IsAllowedWebViewTopLevelUri("edge://gpu"), "TopLevel allows allowlisted edge://gpu");
+            AssertTrue(!StreamLiteSecurity.IsAllowedWebViewTopLevelUri("edge://settings"), "TopLevel blocks arbitrary edge://settings");
+            AssertTrue(!StreamLiteSecurity.IsAllowedWebViewTopLevelUri("file:///C:/Windows/win.ini"), "TopLevel blocks file:// redirect");
+            AssertTrue(!StreamLiteSecurity.IsAllowedWebViewTopLevelUri("javascript:alert(1)"), "TopLevel blocks javascript: redirect");
+            AssertTrue(!StreamLiteSecurity.IsAllowedWebViewTopLevelUri("data:text/html,<h1>x</h1>"), "TopLevel blocks data: top-level redirect");
+            AssertTrue(!StreamLiteSecurity.IsAllowedWebViewTopLevelUri("ms-settings:about"), "TopLevel blocks ms-settings: redirect");
+
+            // 3. mpv & yt-dlp CLI formatter safety
+            string yArgs = StreamLiteSecurity.FormatYtdlpArgs(@"C:\cache\", @"C:\node.exe", "best", "https://www.youtube.com/watch?v=abc123");
+            AssertTrue(yArgs != null && yArgs.Contains(" -g -- \"https://www.youtube.com/watch?v=abc123\""), "FormatYtdlpArgs inserts -- end-of-options delimiter");
+            AssertTrue(StreamLiteSecurity.FormatYtdlpArgs(@"C:\cache", null, "best", "https://evil.com\" --exec calc") == null, "FormatYtdlpArgs blocks quote breakout");
+
+            string mpvTitle = StreamLiteSecurity.SanitizeMediaTitle("Demo \"Quote\" \r\n Video · StreamLite");
+            AssertEqual("Demo 'Quote'  Video", mpvTitle, "SanitizeMediaTitle replaces quotes & strips controls");
+
+            string mpvRes = StreamLiteSecurity.FormatMpvResolvedArgs(@"C:\cfg", 42, "Demo \"T\" Video", "https://cdn.example.com/v.mp4", "https://cdn.example.com/a.m4a");
+            AssertTrue(mpvRes != null && mpvRes.Contains("--audio-file=\"https://cdn.example.com/a.m4a\" -- \"https://cdn.example.com/v.mp4\""), "FormatMpvResolvedArgs uses -- delimiter & safe title");
+            AssertTrue(StreamLiteSecurity.FormatMpvFallbackArgs(@"C:\cfg", null, null, "best", 0, "--player-operation-mode=pseudo-gui") == null, "FormatMpvFallbackArgs rejects flag URL");
+
+            // 4. GitHub updater JSON parser
+            string tag, url;
+            StreamLiteSecurity.TryParseLatestReleaseJson(
+                "{\"tag_name\":\"v1.2.1\",\"html_url\":\"https://github.com/raidodex/StreamLite/releases/tag/v1.2.1\"}",
+                "https://github.com/raidodex/StreamLite/releases/latest",
+                out tag, out url);
+            AssertEqual("v1.2.1", tag, "Parses valid release tag_name");
+            AssertEqual("https://github.com/raidodex/StreamLite/releases/tag/v1.2.1", url, "Accepts valid GitHub release URL");
+
+            StreamLiteSecurity.TryParseLatestReleaseJson(
+                "{\"tag_name\":\"v9.9.9\",\"html_url\":\"https://spoof.invalid/releases/tag/v9.9.9\"}",
+                "https://github.com/raidodex/StreamLite/releases/latest",
+                out tag, out url);
+            AssertEqual("https://github.com/raidodex/StreamLite/releases/latest", url, "Falls back safely on non-GitHub release URL");
+
+            RunProcessIntegrationTests();
+
+            Console.WriteLine(string.Format("=== STREAMLITE UNIT + INTEGRATION TESTS: {0} passed, {1} failed ===", _passed, _failed));
+            return _failed == 0 ? 0 : 1;
+        }
+    }
+}

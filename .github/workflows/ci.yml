@@ -1,0 +1,58 @@
+name: StreamLite CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile StreamLite with hash-verified WebView2 SDK
+        shell: pwsh
+        run: .\build_streamlite.ps1
+
+      - name: Compile and run C# URL/CLI/JSON security unit + ArgSpy integration tests
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:exe /platform:x64 /out:tests\ArgSpy.exe tests\ArgSpy.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $csc /nologo /target:exe /platform:x64 /main:StreamLiteTests.TestRunner `
+            /out:StreamLite.Tests.exe `
+            /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll `
+            /r:Microsoft.Web.WebView2.Core.dll /r:Microsoft.Web.WebView2.WinForms.dll `
+            StreamLite.cs tests\StreamLiteTests.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:STREAMLITE_ARGSPY_EXE = (Join-Path $PWD 'tests\ArgSpy.exe')
+          .\StreamLite.Tests.exe
+          $testRc = $LASTEXITCODE
+          Remove-Item Env:\STREAMLITE_ARGSPY_EXE -ErrorAction SilentlyContinue
+          Remove-Item StreamLite.Tests.exe, tests\ArgSpy.exe -ErrorAction SilentlyContinue
+          if ($testRc -ne 0) { exit $testRc }
+
+      - name: Validate release packaging & WebView2 runtime DLL inclusion
+        shell: pwsh
+        run: |
+          .\package_release.ps1
+          Get-Content dist\SHA256SUMS.txt
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = (Get-ChildItem dist\StreamLite-*-win-x64.zip | Select-Object -First 1).FullName
+          $entries = [System.IO.Compression.ZipFile]::OpenRead($zip).Entries | ForEach-Object { $_.FullName }
+          foreach ($req in @('StreamLite.exe', 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll', 'SECURITY.md', 'LICENSE')) {
+            if ($entries -notcontains $req) { throw "Missing $req in release archive!" }
+          }
+
+      - name: Upload CI build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: StreamLite-win-x64-ci
+          path: |
+            dist/StreamLite-*-win-x64.zip
+            dist/SHA256SUMS.txt

@@ -22,11 +22,360 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Ultra-Low-Wattage Cinema & Hardware PlayReady SL3000 Player for Windows")]
 [assembly: AssemblyProduct("StreamLite")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 StreamLite Contributors (MIT License)")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.2.1.0")]
+[assembly: AssemblyFileVersion("1.2.1.0")]
 
 namespace StreamLite
 {
+    internal static class StreamLiteSecurity
+    {
+        static readonly string[] AllowedInternalEdgeUrls = new[] { "edge://gpu", "edge://media-internals" };
+
+        public static bool IsSafeHttpUrl(string raw)
+        {
+            string norm;
+            return TryNormalizeHttpUrl(raw, out norm);
+        }
+
+        public static bool TryNormalizeHttpUrl(string raw, out string normalized)
+        {
+            normalized = null;
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            string s = raw.Trim();
+            if (s.StartsWith("-") || s.IndexOf('"') >= 0) return false;
+            for (int i = 0; i < s.Length; i++)
+                if (char.IsControl(s[i])) return false;
+            Uri u;
+            if (!Uri.TryCreate(s, UriKind.Absolute, out u)) return false;
+            if (u.Scheme != Uri.UriSchemeHttp && u.Scheme != Uri.UriSchemeHttps) return false;
+            if (string.IsNullOrEmpty(u.Host) || u.Host == "." || u.Host == ".." || u.Host.StartsWith(".") || u.Host.EndsWith(".")) return false;
+            string abs = u.AbsoluteUri;
+            if (abs.StartsWith("-") || abs.IndexOf('"') >= 0 || abs.IndexOfAny(new[] { ' ', '\t' }) >= 0) return false;
+            for (int i = 0; i < abs.Length; i++)
+                if (char.IsControl(abs[i])) return false;
+            normalized = abs;
+            return true;
+        }
+
+        public static bool IsAllowedInternalUrl(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            string s = raw.Trim();
+            if (string.Equals(s, StreamLiteForm.HomeUrl, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s, StreamLiteForm.LabUrl, StringComparison.OrdinalIgnoreCase))
+                return true;
+            for (int i = 0; i < AllowedInternalEdgeUrls.Length; i++)
+                if (string.Equals(s, AllowedInternalEdgeUrls[i], StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
+        }
+
+        public static bool TryNormalizeNavigationTarget(string input, out string targetUrl)
+        {
+            targetUrl = null;
+            if (input == null) return false;
+            for (int i = 0; i < input.Length; i++)
+                if (char.IsControl(input[i])) return false;
+            string u = input.Trim();
+            if (string.IsNullOrEmpty(u) || u.StartsWith("-")) return false;
+            if (IsAllowedInternalUrl(u)) { targetUrl = u; return true; }
+            if (u.Contains("://"))
+                return TryNormalizeHttpUrl(u, out targetUrl);
+            if (!u.Contains(" ") && Regex.IsMatch(u, @"^[A-Za-z][A-Za-z0-9+\-.]*:"))
+                return false; // reject javascript:, vbscript:, file:, data:, ms-settings:, etc.
+            if (u.Contains(".") && !u.Contains(" ") && u.IndexOf('\\') < 0)
+                return TryNormalizeHttpUrl("https://" + u, out targetUrl);
+            targetUrl = "https://www.youtube.com/results?search_query=" + Uri.EscapeDataString(u);
+            return true;
+        }
+
+        public static bool TryNormalizeCliUrl(string raw, out string targetUrl)
+        {
+            targetUrl = null;
+            string candidate;
+            if (!TryNormalizeNavigationTarget(raw, out candidate)) return false;
+            string s = raw.Trim();
+            if (IsAllowedInternalUrl(s) || IsSafeHttpUrl(s))
+            {
+                targetUrl = candidate;
+                return true;
+            }
+            if (s.Contains(".") && !s.Contains(" ") && !s.Contains(":") && s.IndexOf('\\') < 0 && IsSafeHttpUrl(candidate))
+            {
+                targetUrl = candidate;
+                return true;
+            }
+            return false;
+        }
+
+        public static bool IsAllowedWebViewTopLevelUri(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            for (int i = 0; i < raw.Length; i++)
+                if (char.IsControl(raw[i])) return false;
+            string s = raw.Trim();
+            if (IsAllowedInternalUrl(s)) return true;
+            if (string.Equals(s, "about:blank", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s, "about:srcdoc", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return IsSafeHttpUrl(s);
+        }
+
+        internal sealed class StartupOptions
+        {
+            public string StartUrl;
+            public string ShotPath;
+            public string ShotMenuPath;
+            public string VerifyPath;
+            public string VerifyDockPath;
+            public string DockShotPath;
+            public bool OpenLab;
+            public bool OpenHome;
+            public bool RejectedCliUrl;
+        }
+
+        static bool IsCliFlag(string tok)
+        {
+            return !string.IsNullOrEmpty(tok) && tok.StartsWith("--", StringComparison.Ordinal);
+        }
+
+        public static StartupOptions ResolveStartupArgs(string[] args, string homeUrl, string labUrl)
+        {
+            var opt = new StartupOptions { StartUrl = null };
+            string tempDir = Path.GetTempPath();
+            if (args != null)
+            {
+                for (int i = 0; i < args.Length; i++)
+                {
+                    string a = args[i] ?? "";
+                    if (a == "--screenshot") { if (i + 1 < args.Length && !IsCliFlag(args[i + 1])) opt.ShotPath = args[++i]; }
+                    else if (a == "--screenshot-menu") { if (i + 1 < args.Length && !IsCliFlag(args[i + 1])) opt.ShotMenuPath = args[++i]; }
+                    else if (a == "--verify") { opt.VerifyPath = (i + 1 < args.Length && !IsCliFlag(args[i + 1])) ? args[++i] : Path.Combine(tempDir, "streamlite_verify.txt"); }
+                    else if (a == "--verify-dock") { opt.VerifyDockPath = (i + 1 < args.Length && !IsCliFlag(args[i + 1])) ? args[++i] : Path.Combine(tempDir, "streamlite_verify_dock.txt"); }
+                    else if (a == "--dock-shot") { if (i + 1 < args.Length && !IsCliFlag(args[i + 1])) opt.DockShotPath = args[++i]; }
+                    else if (a == "--lab") opt.OpenLab = true;
+                    else if (a == "--home") opt.OpenHome = true;
+                    else if (a == "--url")
+                    {
+                        if (i + 1 < args.Length && !IsCliFlag(args[i + 1]))
+                        {
+                            string validUrl;
+                            if (TryNormalizeCliUrl(args[++i], out validUrl)) opt.StartUrl = validUrl;
+                            else opt.RejectedCliUrl = true;
+                        }
+                        else opt.RejectedCliUrl = true;
+                    }
+                    else if (!a.StartsWith("-", StringComparison.Ordinal))
+                    {
+                        string validPositional;
+                        if (a.Contains("://") && TryNormalizeCliUrl(a, out validPositional)) opt.StartUrl = validPositional;
+                        else if (a.Contains(":")) opt.RejectedCliUrl = true;
+                    }
+                    else if (a.StartsWith("--url=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string validEq;
+                        if (TryNormalizeCliUrl(a.Substring(6), out validEq)) opt.StartUrl = validEq;
+                        else opt.RejectedCliUrl = true;
+                    }
+                }
+            }
+
+            if (opt.OpenLab) opt.StartUrl = labUrl;
+            else if (opt.OpenHome) opt.StartUrl = homeUrl;
+            else if (string.IsNullOrEmpty(opt.StartUrl)) opt.StartUrl = homeUrl;
+            else
+            {
+                string verified;
+                if (!TryNormalizeNavigationTarget(opt.StartUrl, out verified) || !IsAllowedWebViewTopLevelUri(verified))
+                {
+                    opt.StartUrl = homeUrl;
+                    opt.RejectedCliUrl = true;
+                }
+                else opt.StartUrl = verified;
+            }
+            return opt;
+        }
+
+        public static string SanitizeMediaTitle(string title)
+        {
+            string raw = (title ?? "StreamLite").Replace(" · StreamLite", "");
+            var sb = new StringBuilder(raw.Length);
+            for (int i = 0; i < raw.Length; i++)
+            {
+                char c = raw[i];
+                if (c == '"') sb.Append('\'');
+                else if (!char.IsControl(c)) sb.Append(c);
+            }
+            string clean = sb.ToString().Trim();
+            return string.IsNullOrEmpty(clean) ? "StreamLite" : clean;
+        }
+
+        public static string EscapeQuotedArgValue(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return "";
+            var sb = new StringBuilder(value.Length);
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (c == '"' || char.IsControl(c)) continue;
+                sb.Append(c);
+            }
+            // In Win32 CommandLineToArgvW, trailing backslashes immediately before a closing quote
+            // escape the quote unless doubled (2n backslashes -> n literal backslashes + closing quote).
+            int trailingBackslashes = 0;
+            for (int i = sb.Length - 1; i >= 0 && sb[i] == '\\'; i--) trailingBackslashes++;
+            for (int i = 0; i < trailingBackslashes; i++) sb.Append('\\');
+            return sb.ToString();
+        }
+
+        public static string SafeQuotePath(string path)
+        {
+            return EscapeQuotedArgValue(path);
+        }
+
+        public static string FormatYtdlpArgs(string ytCache, string nodeExe, string fmt, string rawUrl)
+        {
+            string safeUrl;
+            if (!TryNormalizeHttpUrl(rawUrl, out safeUrl)) return null;
+            string nodeArg = !string.IsNullOrEmpty(nodeExe) ? string.Format(" --js-runtimes \"node:{0}\"", SafeQuotePath(nodeExe)) : "";
+            string cleanFmt = EscapeQuotedArgValue(fmt ?? "");
+            return string.Format("--ignore-config --no-warnings --no-playlist --cache-dir \"{0}\"{1} -f \"{2}\" -g -- \"{3}\"",
+                SafeQuotePath(ytCache), nodeArg, cleanFmt, EscapeQuotedArgValue(safeUrl));
+        }
+
+        public static string FormatMpvResolvedArgs(string cfgDir, double startSec, string title, string videoUrl, string audioUrl)
+        {
+            string safeVid;
+            if (!TryNormalizeHttpUrl(videoUrl, out safeVid)) return null;
+            string startOpt = startSec >= 2 ? string.Format(" --start={0:0}", startSec) : "";
+            string safeTitle = EscapeQuotedArgValue(SanitizeMediaTitle(title));
+            if (!string.IsNullOrEmpty(audioUrl))
+            {
+                string safeAud;
+                if (!TryNormalizeHttpUrl(audioUrl, out safeAud)) return null;
+                return string.Format("--config-dir=\"{0}\"{1} --force-media-title=\"{2}\" --audio-file=\"{3}\" -- \"{4}\"",
+                    SafeQuotePath(cfgDir), startOpt, safeTitle, EscapeQuotedArgValue(safeAud), EscapeQuotedArgValue(safeVid));
+            }
+            return string.Format("--config-dir=\"{0}\"{1} --force-media-title=\"{2}\" -- \"{3}\"",
+                SafeQuotePath(cfgDir), startOpt, safeTitle, EscapeQuotedArgValue(safeVid));
+        }
+
+        public static string FormatMpvFallbackArgs(string cfgDir, string ytdlExe, string nodeExe, string fmt, double startSec, string rawUrl)
+        {
+            string safeUrl;
+            if (!TryNormalizeHttpUrl(rawUrl, out safeUrl)) return null;
+            string startOpt = startSec >= 2 ? string.Format(" --start={0:0}", startSec) : "";
+            var rawOpts = new List<string> { "no-playlist=" };
+            if (!string.IsNullOrEmpty(nodeExe)) rawOpts.Add("js-runtimes=node:" + SafeQuotePath(nodeExe));
+            string ytdlOpt = !string.IsNullOrEmpty(ytdlExe) ? string.Format(" --script-opts=ytdl_hook-ytdl_path=\"{0}\"", SafeQuotePath(ytdlExe)) : "";
+            string cleanFmt = EscapeQuotedArgValue(fmt ?? "");
+            return string.Format("--config-dir=\"{0}\"{1} --ytdl-raw-options=\"{2}\" --ytdl-format=\"{3}\"{4} -- \"{5}\"",
+                SafeQuotePath(cfgDir), ytdlOpt, EscapeQuotedArgValue(string.Join(",", rawOpts.ToArray())), cleanFmt, startOpt, EscapeQuotedArgValue(safeUrl));
+        }
+
+        public static bool TryParseResolvedStreams(string stdout, out string[] resolved)
+        {
+            resolved = null;
+            if (string.IsNullOrWhiteSpace(stdout)) return false;
+            var lines = new List<string>();
+            foreach (string rawLine in stdout.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string trimmed = rawLine.Trim();
+                if (trimmed.Length == 0) continue;
+                string safeStream;
+                if (!TryNormalizeHttpUrl(trimmed, out safeStream)) return false;
+                lines.Add(safeStream);
+            }
+            if (lines.Count == 1 || lines.Count == 2)
+            {
+                resolved = lines.ToArray();
+                return true;
+            }
+            return false;
+        }
+
+        public static string[] ResolveStreamsWithProcess(string ytCache, string ytdlExe, string nodeExe, string fmt, string safeLaunchUrl, Func<string, string, string> runAndReadStdout)
+        {
+            if (string.IsNullOrEmpty(ytdlExe) || runAndReadStdout == null) return null;
+            string yArgs = FormatYtdlpArgs(ytCache, nodeExe, fmt, safeLaunchUrl);
+            if (string.IsNullOrEmpty(yArgs)) return null;
+            try
+            {
+                string output = runAndReadStdout(ytdlExe, yArgs);
+                string[] streams;
+                return TryParseResolvedStreams(output, out streams) ? streams : null;
+            }
+            catch { return null; }
+        }
+
+        public static string BuildMpvLaunchArgs(string cfgDir, string ytdlExe, string nodeExe, string fmt, double startSec, string title, string safeLaunchUrl, string[] resolved)
+        {
+            return (resolved != null && resolved.Length >= 1)
+                ? FormatMpvResolvedArgs(cfgDir, startSec, title, resolved[0], resolved.Length >= 2 ? resolved[1] : null)
+                : FormatMpvFallbackArgs(cfgDir, ytdlExe, nodeExe, fmt, startSec, safeLaunchUrl);
+        }
+
+        public static bool ExecuteMediaHandoff(
+            string rawUrl,
+            string title,
+            string cfgDir,
+            string ytCache,
+            string ytdlExe,
+            string mpvExe,
+            string nodeExe,
+            string fmt,
+            double startSec,
+            bool canPreResolve,
+            Func<string, string, string> runAndReadStdout,
+            Action<string, string> spawnMpv,
+            Func<string, string> urlPreprocessor = null)
+        {
+            if (string.IsNullOrEmpty(mpvExe) || spawnMpv == null) return false;
+            string safeUrl;
+            if (!TryNormalizeHttpUrl(rawUrl, out safeUrl)) return false;
+            if (urlPreprocessor != null)
+            {
+                string rewritten = urlPreprocessor(safeUrl);
+                if (!TryNormalizeHttpUrl(rewritten, out safeUrl)) return false;
+            }
+            string[] resolved = canPreResolve
+                ? ResolveStreamsWithProcess(ytCache, ytdlExe, nodeExe, fmt, safeUrl, runAndReadStdout)
+                : null;
+            string mpvArgs = BuildMpvLaunchArgs(cfgDir, ytdlExe, nodeExe, fmt, startSec, title, safeUrl, resolved);
+            if (string.IsNullOrEmpty(mpvArgs)) return false;
+            spawnMpv(mpvExe, mpvArgs);
+            return true;
+        }
+
+        public static bool IsSafeGitHubReleaseUrl(string url)
+        {
+            Uri u;
+            return !string.IsNullOrWhiteSpace(url)
+                && Uri.TryCreate(url.Trim(), UriKind.Absolute, out u)
+                && u.Scheme == Uri.UriSchemeHttps
+                && u.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+                && u.AbsolutePath.IndexOf("/releases/tag/", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static void TryParseLatestReleaseJson(string json, string fallbackUrl, out string tag, out string releaseUrl)
+        {
+            tag = null;
+            releaseUrl = fallbackUrl;
+            if (string.IsNullOrWhiteSpace(json)) return;
+            try
+            {
+                var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
+                if (d == null) return;
+                object tv;
+                if (d.TryGetValue("tag_name", out tv) && tv != null) tag = tv.ToString().Trim();
+                object uv;
+                if (d.TryGetValue("html_url", out uv) && uv != null && IsSafeGitHubReleaseUrl(uv.ToString()))
+                    releaseUrl = uv.ToString().Trim();
+            }
+            catch { }
+        }
+    }
+
     enum PowerMode { Smart, Max, Eco }
     enum QualityMode { Smart, Q1080, Q1440, Max, Auto }
 
@@ -154,30 +503,13 @@ namespace StreamLite
             Application.SetCompatibleTextRenderingDefault(false);
 
             var settings = AppSettings.Load();
-            string startUrl = null;
-            string shotPath = null;
-            string shotMenuPath = null;
-            string verifyPath = null;
-            string verifyDockPath = null;
-            string dockShotPath = null;
-            bool openLab = false, openHome = false;
-
-            for (int i = 0; i < args.Length; i++)
-            {
-                if (args[i] == "--screenshot" && i + 1 < args.Length) shotPath = args[++i];
-                else if (args[i] == "--screenshot-menu" && i + 1 < args.Length) shotMenuPath = args[++i];
-                else if (args[i] == "--verify" && i + 1 < args.Length) verifyPath = args[++i];
-                else if (args[i] == "--verify-dock" && i + 1 < args.Length) verifyDockPath = args[++i];
-                else if (args[i] == "--dock-shot" && i + 1 < args.Length) dockShotPath = args[++i];
-                else if (args[i] == "--lab") openLab = true;
-                else if (args[i] == "--home") openHome = true;
-                else if (args[i] == "--url" && i + 1 < args.Length) startUrl = args[++i];
-                else if (args[i].StartsWith("http", StringComparison.OrdinalIgnoreCase)) startUrl = args[i];
-            }
-
-            if (openLab) startUrl = StreamLiteForm.LabUrl;
-            else if (openHome) startUrl = StreamLiteForm.HomeUrl;
-            else if (string.IsNullOrEmpty(startUrl)) startUrl = StreamLiteForm.HomeUrl;
+            var cli = StreamLiteSecurity.ResolveStartupArgs(args, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl);
+            string startUrl = cli.StartUrl;
+            string shotPath = cli.ShotPath;
+            string shotMenuPath = cli.ShotMenuPath;
+            string verifyPath = cli.VerifyPath;
+            string verifyDockPath = cli.VerifyDockPath;
+            string dockShotPath = cli.DockShotPath;
 
             try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.Normal; } catch { }
 
@@ -491,7 +823,7 @@ namespace StreamLite
         static string _igpuGpuFlags;
 
         /// <summary>
-        /// Pins Chromium/WebView2 GPU processes to the integrated GPU LUID and skips Vulkan ICD probing so dGPU stays in D3cold on launch.
+        /// Pins Chromium/WebView2 GPU processes to the integrated GPU LUID and skips Vulkan ICD probing so dGPU remains in D3 sleep on launch.
         /// </summary>
         public static string GetIGpuBrowserFlags()
         {
@@ -1763,7 +2095,10 @@ namespace StreamLite
 
         public StreamLiteForm(AppSettings settings, string startUrl, bool headless, string verifyPath = null, string verifyDockPath = null, string dockShotPath = null)
         {
-            _settings = settings; _startUrl = startUrl; _currentUrl = startUrl;
+            string safeStartUrl;
+            if (!StreamLiteSecurity.TryNormalizeNavigationTarget(startUrl, out safeStartUrl) || !StreamLiteSecurity.IsAllowedWebViewTopLevelUri(safeStartUrl))
+                safeStartUrl = HomeUrl;
+            _settings = settings; _startUrl = safeStartUrl; _currentUrl = safeStartUrl;
             _verifyPath = verifyPath; _verifyDockPath = verifyDockPath; _dockShotPath = dockShotPath;
             _isTestRun = headless || !string.IsNullOrEmpty(verifyPath) || !string.IsNullOrEmpty(verifyDockPath);
 
@@ -2049,35 +2384,26 @@ namespace StreamLite
                     url.IndexOf("youtube.com", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     url.IndexOf("youtu.be", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     url.IndexOf("twitch.tv", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (string.IsNullOrEmpty(url) || url.Contains(LabHost)) return;
+                string safeLaunchUrl;
+                if (!StreamLiteSecurity.TryNormalizeHttpUrl(url, out safeLaunchUrl)) return;
+                url = StripPlaylistParams(safeLaunchUrl);
+                if (!StreamLiteSecurity.TryNormalizeHttpUrl(url, out safeLaunchUrl)) return;
+                url = safeLaunchUrl;
+
                 if (!string.IsNullOrEmpty(ytdl) && canPreResolve)
                 {
                     string ytCache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"StreamLite\ytdlp-cache");
                     Directory.CreateDirectory(ytCache);
-                    resolved = await Task.Run(() =>
+                    resolved = await Task.Run(() => StreamLiteSecurity.ResolveStreamsWithProcess(ytCache, ytdl, node, fmt, url, (exePath, yArgs) =>
                     {
-                        try
+                        var psi = new ProcessStartInfo(exePath, yArgs) { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
+                        using (var pr = Process.Start(psi))
                         {
-                            string nodeArg = !string.IsNullOrEmpty(node) ? string.Format(" --js-runtimes \"node:{0}\"", node) : "";
-                            string yArgs = string.Format("--ignore-config --no-warnings --no-playlist --cache-dir \"{0}\"{1} -f \"{2}\" -g \"{3}\"", ytCache, nodeArg, fmt, url);
-                            var psi = new ProcessStartInfo(ytdl, yArgs) { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
-                            using (var pr = Process.Start(psi))
-                            {
-                                string output = pr.StandardOutput.ReadToEnd();
-                                if (pr.WaitForExit(14000) && pr.ExitCode == 0 && !string.IsNullOrEmpty(output))
-                                {
-                                    var lines = new List<string>();
-                                    foreach (string ln in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-                                    {
-                                        string t = ln.Trim();
-                                        if (t.StartsWith("http", StringComparison.OrdinalIgnoreCase)) lines.Add(t);
-                                    }
-                                    if (lines.Count == 1 || lines.Count == 2) return lines.ToArray();
-                                }
-                            }
+                            string output = pr.StandardOutput.ReadToEnd();
+                            return (pr.WaitForExit(14000) && pr.ExitCode == 0) ? output : null;
                         }
-                        catch { }
-                        return null;
-                    });
+                    }));
                 }
 
                 // Sample exact timestamp & pause WebView2 right as mpv spawns (zero frozen wait screen!)
@@ -2091,25 +2417,10 @@ namespace StreamLite
                     }
                     catch { }
                 }
-                string startOpt = startSec >= 2 ? string.Format(" --start={0:0}", startSec) : "";
 
-                string mpvArgs;
-                if (resolved != null && resolved.Length >= 1)
-                {
-                    string titleSafe = (Text ?? "StreamLite").Replace(" · StreamLite", "").Replace("\"", "'");
-                    mpvArgs = resolved.Length == 2
-                        ? string.Format("--config-dir=\"{0}\"{1} --force-media-title=\"{2}\" --audio-file=\"{3}\" \"{4}\"", cfgDir, startOpt, titleSafe, resolved[1], resolved[0])
-                        : string.Format("--config-dir=\"{0}\"{1} --force-media-title=\"{2}\" \"{3}\"", cfgDir, startOpt, titleSafe, resolved[0]);
-                }
-                else
-                {
-                    var rawOpts = new List<string> { "no-playlist=" };
-                    if (!string.IsNullOrEmpty(node)) rawOpts.Add("js-runtimes=node:" + node);
-                    string ytdlOpt = !string.IsNullOrEmpty(ytdl) ? string.Format(" --script-opts=ytdl_hook-ytdl_path=\"{0}\"", ytdl) : "";
-                    mpvArgs = string.Format("--config-dir=\"{0}\"{1} --ytdl-raw-options=\"{2}\" --ytdl-format=\"{3}\"{4} \"{5}\"",
-                        cfgDir, ytdlOpt, string.Join(",", rawOpts.ToArray()), fmt, startOpt, url);
-                }
-                Process.Start(new ProcessStartInfo(mpv, mpvArgs) { UseShellExecute = false });
+                string mpvArgs = StreamLiteSecurity.BuildMpvLaunchArgs(cfgDir, ytdl, node, fmt, startSec, Text, url, resolved);
+                if (!string.IsNullOrEmpty(mpvArgs))
+                    Process.Start(new ProcessStartInfo(mpv, mpvArgs) { UseShellExecute = false });
             }
             catch (Exception ex)
             {
@@ -2174,17 +2485,14 @@ namespace StreamLite
                 {
                     ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                     var req = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/raidodex/StreamLite/releases/latest");
-                    req.UserAgent = "StreamLite-Updater/1.2";
+                    req.UserAgent = "StreamLite-Updater/1.2.1";
                     req.Accept = "application/vnd.github+json";
                     req.Timeout = 5000;
                     using (var resp = (HttpWebResponse)req.GetResponse())
                     using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
                     {
                         string json = sr.ReadToEnd();
-                        var m = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
-                        if (m.Success) tag = m.Groups[1].Value.Trim();
-                        var mu = Regex.Match(json, "\"html_url\"\\s*:\\s*\"(https://github\\.com/[^\"]+/releases/tag/[^\"]+)\"");
-                        if (mu.Success) url = mu.Groups[1].Value;
+                        StreamLiteSecurity.TryParseLatestReleaseJson(json, url, out tag, out url);
                     }
                 }
                 catch (Exception ex) { err = ex.Message; }
@@ -2192,14 +2500,14 @@ namespace StreamLite
                 bool newer = false;
                 if (!string.IsNullOrEmpty(tag))
                 {
-                    try { newer = new Version(tag.TrimStart('v', 'V')) > new Version("1.2.0"); }
-                    catch { newer = !tag.Equals("v1.2.0", StringComparison.OrdinalIgnoreCase); }
+                    try { newer = new Version(tag.TrimStart('v', 'V')) > new Version("1.2.1"); }
+                    catch { newer = !tag.Equals("v1.2.1", StringComparison.OrdinalIgnoreCase); }
                 }
                 string msg = err != null
                     ? ("Update check failed: " + err)
                     : string.IsNullOrEmpty(tag)
                         ? "No releases found."
-                        : (newer ? ("Update available: " + tag) : ("Up to date (v1.2.0, latest " + tag + ")"));
+                        : (newer ? ("Update available: " + tag) : ("Up to date (v1.2.1, latest " + tag + ")"));
 
                 if (!IsDisposed && IsHandleCreated)
                 {
@@ -2405,10 +2713,8 @@ namespace StreamLite
 
         async Task NavigateSmartAsync(string input)
         {
-            string u = (input ?? "").Trim();
-            if (string.IsNullOrEmpty(u)) return;
-            if (!u.Contains("://"))
-                u = (u.Contains(".") && !u.Contains(" ")) ? "https://" + u : "https://www.youtube.com/results?search_query=" + Uri.EscapeDataString(u);
+            string u;
+            if (!StreamLiteSecurity.TryNormalizeNavigationTarget(input, out u)) return;
             _currentUrl = u; _bar.ActiveService = DetectServiceName(u); SyncMpvPillVisibility(); _bar.Invalidate();
             if (_settings.AutoDockDrm && IsDrmDockUrl(u)) { await EnterDockedModeAsync(u); return; }
             if (_isDockedMode) { await ExitDockedModeToWebViewAsync(u); return; }
@@ -2446,13 +2752,20 @@ namespace StreamLite
 
         static string BuildEdgeEcoArgs(string profDir, string url, int x, int y, int w, int h)
         {
+            string safeUrl;
+            if (!StreamLiteSecurity.TryNormalizeHttpUrl(url, out safeUrl) && !StreamLiteSecurity.IsAllowedInternalUrl(url))
+                return null;
+            if (safeUrl == null) safeUrl = url.Trim();
             return string.Format(
                 "--user-data-dir=\"{0}\" --app=\"{1}\" {2}{3} --no-first-run --no-default-browser-check --disable-background-mode --disable-extensions --disable-sync --disable-background-networking --disable-domain-reliability --disable-client-side-phishing-detection --disable-speech-api --metrics-recording-only --no-pings --autoplay-policy=document-user-activation-required --enable-features=HardwareMediaKeyHandling,CalculateNativeWinOcclusion --disable-features=msEdgeSidebarV2,msHub,msCopilot,msEdgeShoppingAssist,msEdgeMiniMenu,OptimizationHints,AutofillServerCommunication,Translate,msEdgeWalletCheckout,msEdgeDiscover,msUndersideButton,msEdgeAutofillAdvancedML",
-                profDir, url, w > 0 ? string.Format("--window-position={0},{1} --window-size={2},{3} ", x, y, w, h) : "", Native.GetIGpuBrowserFlags());
+                StreamLiteSecurity.SafeQuotePath(profDir), safeUrl, w > 0 ? string.Format("--window-position={0},{1} --window-size={2},{3} ", x, y, w, h) : "", Native.GetIGpuBrowserFlags());
         }
 
         async Task EnterDockedModeAsync(string url)
         {
+            string safeUrl;
+            if (!StreamLiteSecurity.TryNormalizeHttpUrl(url, out safeUrl)) { await ExitDockedModeToWebViewAsync(HomeUrl); return; }
+            url = safeUrl;
             string edge = Program.FindEdgeExe();
             if (string.IsNullOrEmpty(edge)) { await EnsureWebViewLoadedAsync(url); return; }
             if (!_isDockedMode)
@@ -2646,9 +2959,11 @@ namespace StreamLite
 
         async Task EnsureWebViewLoadedAsync(string url)
         {
+            string safeUrl;
+            if (!StreamLiteSecurity.TryNormalizeNavigationTarget(url, out safeUrl) || !StreamLiteSecurity.IsAllowedWebViewTopLevelUri(safeUrl)) return;
             if (_wv == null) { _wv = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Theme.Bg }; Controls.Add(_wv); Controls.SetChildIndex(_wv, 0); Controls.SetChildIndex(_bar, 1); _wvInitialized = false; }
-            if (!_wvInitialized) await InitWebViewAsync(url);
-            else if (_wv.CoreWebView2 != null) _wv.CoreWebView2.Navigate(url);
+            if (!_wvInitialized) await InitWebViewAsync(safeUrl);
+            else if (_wv.CoreWebView2 != null) _wv.CoreWebView2.Navigate(safeUrl);
         }
 
         void HardenWebViewPreferences(string profileDir)
@@ -2688,8 +3003,9 @@ namespace StreamLite
                 foreach (string ln in File.ReadAllLines(LaunchpadIniPath, Encoding.UTF8))
                 {
                     string[] p = ln.Split('|');
-                    if (p.Length >= 2 && !string.IsNullOrEmpty(p[0].Trim()) && p[1].Trim().StartsWith("http", StringComparison.OrdinalIgnoreCase))
-                        list.Add(new[] { p[0].Trim(), p[1].Trim() });
+                    string norm;
+                    if (p.Length >= 2 && !string.IsNullOrEmpty(p[0].Trim()) && StreamLiteSecurity.TryNormalizeHttpUrl(p[1].Trim(), out norm))
+                        list.Add(new[] { p[0].Trim(), norm });
                 }
             }
             catch { }
@@ -2755,9 +3071,14 @@ namespace StreamLite
 
                 cw.PermissionRequested += (ps, pe) => { if (pe.PermissionKind == CoreWebView2PermissionKind.Autoplay) pe.State = CoreWebView2PermissionState.Allow; else if (pe.PermissionKind == CoreWebView2PermissionKind.Notifications) pe.State = CoreWebView2PermissionState.Deny; };
 
-                // Route clicks on Launchpad Netflix/Prime/Hotstar cards seamlessly into Docked Edge SL3000!
+                // Enforce top-level navigation policy against unvalidated redirects & schemes, and route DRM hosts into Docked Edge SL3000!
                 cw.NavigationStarting += (ns, ne) =>
                 {
+                    if (!StreamLiteSecurity.IsAllowedWebViewTopLevelUri(ne.Uri))
+                    {
+                        ne.Cancel = true;
+                        return;
+                    }
                     if (_settings.AutoDockDrm && IsDrmDockUrl(ne.Uri))
                     {
                         ne.Cancel = true;
@@ -2804,10 +3125,15 @@ namespace StreamLite
                 {
                     e.Handled = true;
                     if (_settings.ShieldOn && (!e.IsUserInitiated || IsAdPopupUri(e.Uri))) return;
-                    if (!string.IsNullOrEmpty(e.Uri)) BeginInvoke(new Action(async () => await NavigateSmartAsync(e.Uri)));
+                    string safePopupUrl;
+                    if (!string.IsNullOrEmpty(e.Uri) && StreamLiteSecurity.TryNormalizeCliUrl(e.Uri, out safePopupUrl))
+                        BeginInvoke(new Action(async () => await NavigateSmartAsync(safePopupUrl)));
                 };
 
-                cw.Navigate(startUrl);
+                string initialTarget;
+                if (!StreamLiteSecurity.TryNormalizeNavigationTarget(startUrl, out initialTarget) || !StreamLiteSecurity.IsAllowedWebViewTopLevelUri(initialTarget))
+                    initialTarget = HomeUrl;
+                cw.Navigate(initialTarget);
                 await Task.Delay(350);
                 SyncPowerPolicy();
 
@@ -2841,8 +3167,8 @@ namespace StreamLite
                 if (typ == "addSite")
                 {
                     string name = GetStr(m, "name", "").Replace("|", " ").Trim();
-                    string url = GetStr(m, "url", "").Replace("|", "").Trim();
-                    if (!string.IsNullOrEmpty(name) && url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                    string url;
+                    if (!string.IsNullOrEmpty(name) && StreamLiteSecurity.TryNormalizeHttpUrl(GetStr(m, "url", "").Replace("|", "").Trim(), out url))
                     {
                         var list = LoadCustomSites();
                         if (!list.Exists(x => string.Equals(x[1], url, StringComparison.OrdinalIgnoreCase)))
@@ -3013,7 +3339,16 @@ namespace StreamLite
             return result;
         }
 
-        static void LaunchEdgeStandalone(string url) { try { string e = Program.FindEdgeExe(); if (!string.IsNullOrEmpty(e)) Process.Start(new ProcessStartInfo(e, BuildEdgeEcoArgs(GetEdgeProfileDir(), url, 0, 0, 0, 0)) { UseShellExecute = false }); } catch { } }
+        static void LaunchEdgeStandalone(string url)
+        {
+            try
+            {
+                string e = Program.FindEdgeExe();
+                string args = !string.IsNullOrEmpty(e) ? BuildEdgeEcoArgs(GetEdgeProfileDir(), url, 0, 0, 0, 0) : null;
+                if (!string.IsNullOrEmpty(e) && !string.IsNullOrEmpty(args)) Process.Start(new ProcessStartInfo(e, args) { UseShellExecute = false });
+            }
+            catch { }
+        }
 
         void ToggleFullscreen()
         {
