@@ -327,6 +327,110 @@ namespace StreamLiteTests
                 out tag, out url);
             AssertEqual("https://github.com/raidodex/StreamLite/releases/latest", url, "Falls back safely on non-GitHub release URL");
 
+            // 5. WebView2 WebMessage origin & payload security boundary
+            StreamLiteSecurity.WebMessageCommand wmCmd;
+            string goodAddJson = "{\"type\":\"addSite\",\"name\":\"Jellyfin\",\"url\":\"https://app.jellyfin.local/web\"}";
+            string goodRmJson = "{\"type\":\"removeSite\",\"url\":\"https://app.jellyfin.local/web\"}";
+            string goodStatJson = "{\"type\":\"stat\",\"w\":1280,\"h\":720,\"tot\":1200,\"drop\":2,\"ks\":\"Pure Mode\"}";
+
+            AssertTrue(StreamLiteSecurity.TryParseWebMessage(StreamLiteForm.HomeUrl, goodAddJson, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl, out wmCmd)
+                && wmCmd != null
+                && wmCmd.Kind == StreamLiteSecurity.WebMessageKind.AddSite
+                && wmCmd.SiteName == "Jellyfin"
+                && wmCmd.SiteUrl == "https://app.jellyfin.local/web",
+                "WebMessage accepts addSite from exact trusted HomeUrl");
+
+            AssertTrue(StreamLiteSecurity.TryParseWebMessage("HTTPS://DIAG.STREAMLITE.LOCAL:443/home.html", goodRmJson, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl, out wmCmd)
+                && wmCmd != null
+                && wmCmd.Kind == StreamLiteSecurity.WebMessageKind.RemoveSite
+                && wmCmd.SiteUrl == "https://app.jellyfin.local/web",
+                "WebMessage normalizes scheme/host/default-port when validating removeSite from trusted HomeUrl");
+
+            AssertTrue(StreamLiteSecurity.TryParseWebMessage("https://www.youtube.com/watch?v=abc", goodStatJson, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl, out wmCmd)
+                && wmCmd != null
+                && wmCmd.Kind == StreamLiteSecurity.WebMessageKind.Stat
+                && wmCmd.VideoW == 1280 && wmCmd.VideoH == 720,
+                "WebMessage accepts valid stat message from allowed HTTPS playback page");
+
+            AssertTrue(StreamLiteSecurity.TryParseWebMessage(StreamLiteForm.LabUrl, goodStatJson, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl, out wmCmd)
+                && wmCmd != null && wmCmd.Kind == StreamLiteSecurity.WebMessageKind.Stat,
+                "WebMessage accepts valid stat message from built-in LabUrl");
+
+            string[] untrustedHomeOrigins = new[]
+            {
+                null,
+                "",
+                "   ",
+                "about:blank",
+                "null",
+                "/home.html",
+                "file:///C:/Users/Public/home.html",
+                "javascript:alert(1)",
+                "data:text/html,<h1>x</h1>",
+                "http://diag.streamlite.local/home.html",
+                "https://diag.streamlite.local:8443/home.html",
+                "https://diag.streamlite.local/lab.html",
+                "https://diag.streamlite.local/",
+                "https://diag.streamlite.local/home.html/extra",
+                "https://diag.streamlite.local/home.html?foo=1",
+                "https://diag.streamlite.local/home.html#bar",
+                "https://user@diag.streamlite.local/home.html",
+                "https://evil.diag.streamlite.local/home.html",
+                "https://diag.streamlite.local.attacker.example/home.html",
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                "https://example.com/home.html",
+                "https://diag.streamlite.local/home.html\r\n"
+            };
+            foreach (string badSrc in untrustedHomeOrigins)
+            {
+                string escSrc = (badSrc ?? "null").Replace("\r", "\\r").Replace("\n", "\\n");
+                AssertTrue(!StreamLiteSecurity.TryParseWebMessage(badSrc, goodAddJson, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl, out wmCmd),
+                    "WebMessage blocks unauthorized addSite from source <" + escSrc + ">");
+                AssertTrue(!StreamLiteSecurity.TryParseWebMessage(badSrc, goodRmJson, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl, out wmCmd),
+                    "WebMessage blocks unauthorized removeSite from source <" + escSrc + ">");
+            }
+
+            string[] badStatSources = new[]
+            {
+                null, "", "about:blank", "file:///C:/win.ini", "javascript:alert(1)", "data:text/html,1", "/relative/path", "http://[invalid"
+            };
+            foreach (string badStatSrc in badStatSources)
+            {
+                AssertTrue(!StreamLiteSecurity.TryParseWebMessage(badStatSrc, goodStatJson, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl, out wmCmd),
+                    "WebMessage blocks stat message from non-HTTP/malformed source <" + (badStatSrc ?? "null") + ">");
+            }
+
+            string[] badHomePayloads = new[]
+            {
+                null,
+                "",
+                "[]",
+                "\"string\"",
+                "{not valid json",
+                "{}",
+                "{\"type\":123}",
+                "{\"type\":\"execCommand\",\"cmd\":\"calc\"}",
+                "{\"type\":\"addSite\"}",
+                "{\"type\":\"addSite\",\"name\":\"\",\"url\":\"https://example.com\"}",
+                "{\"type\":\"addSite\",\"name\":123,\"url\":\"https://example.com\"}",
+                "{\"type\":\"addSite\",\"name\":\"Evil\\nInject\",\"url\":\"https://example.com\"}",
+                "{\"type\":\"addSite\",\"name\":\"" + new string('A', 65) + "\",\"url\":\"https://example.com\"}",
+                "{\"type\":\"addSite\",\"name\":\"Evil\",\"url\":\"javascript:alert(1)\"}",
+                "{\"type\":\"addSite\",\"name\":\"Evil\",\"url\":\"file:///C:/Windows/cmd.exe\"}",
+                "{\"type\":\"addSite\",\"name\":\"Evil\",\"url\":\"https://evil.com|pipe\"}",
+                "{\"type\":\"removeSite\",\"url\":\"javascript:alert(1)\"}",
+                "{\"type\":\"stat\",\"w\":-5,\"h\":720}",
+                "{\"type\":\"stat\",\"w\":\"notanumber\"}",
+                "{\"type\":\"stat\",\"w\":1280,\"ks\":123}",
+                new string('x', 4100)
+            };
+            foreach (string badJson in badHomePayloads)
+            {
+                string label = badJson == null ? "null" : (badJson.Length > 40 ? badJson.Substring(0, 40) + "..." : badJson);
+                AssertTrue(!StreamLiteSecurity.TryParseWebMessage(StreamLiteForm.HomeUrl, badJson, StreamLiteForm.HomeUrl, StreamLiteForm.LabUrl, out wmCmd),
+                    "WebMessage rejects malformed/invalid payload <" + label + ">");
+            }
+
             RunProcessIntegrationTests();
 
             Console.WriteLine(string.Format("=== STREAMLITE UNIT + INTEGRATION TESTS: {0} passed, {1} failed ===", _passed, _failed));

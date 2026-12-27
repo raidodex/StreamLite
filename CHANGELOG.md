@@ -3,6 +3,18 @@
 All notable changes to **StreamLite** are documented in this file.
 Releases are published at https://github.com/raidodex/StreamLite/releases.
 
+## [1.2.2] - 2026-12-27
+
+WebView2 `WebMessageReceived` origin/payload security hardening, accurate DRM and power documentation/metadata corrections, and expanded regression coverage.
+
+- **WebView2 `WebMessageReceived` Origin & Payload Validation (`StreamLiteSecurity`):**
+  - Enforced exact trusted `HomeUrl` URI validation (`IsTrustedHomeMessageSource` / `IsExactTrustedUri`) inside `cw.WebMessageReceived` -> `ApplyValidatedWebMessage` before allowing `addSite` or `removeSite` Launchpad mutations, normalizing and verifying scheme (`https`), IDN host, effective port (`443`), exact path (`/home.html`), empty credentials (`UserInfo`), and absent query/fragment without substring matching.
+  - Replaced `raw.Contains` message dispatching with strict JSON object parsing (`TryParseWebMessage`) enforcing bounded lengths (`4096` chars payload, `64` chars site name, `2048` chars URL, `64` custom sites max), control-character checks, integer range validation on `"stat"` payloads, and allowlisted HTTP(S)/diagnostic origin checks on telemetry messages.
+  - Added 77 regression assertions in `tests/StreamLiteTests.cs` covering trusted `HomeUrl` / `LabUrl`, lookalike domains, subdomain spoofing, port mismatches, HTTP-vs-HTTPS downgrades, malformed/opaque/relative/non-HTTP(S) sources, missing sources, unknown message types, malformed JSON/arrays, and unauthorized `addSite`/`removeSite` attempts (`206 passed, 0 failed`).
+- **Accurate Capabilities, Network & Prerequisite Documentation:**
+  - Corrected UI strings, SVG banners, `Launch_Netflix_HWDRM.ps1`, assembly description, `README.md`, and `SECURITY.md` to eliminate unsupported PlayReady `SL3000`, `HDCP 2.2`, `1080p`/`4K`, `D3cold`, and `0 W` guarantees while preserving all existing WebView2, optional `mpv`, Mini PiP (`F10`), Launchpad, Shield, and Docked Edge functionality.
+  - Documented Microsoft Edge WebView2 Evergreen Runtime prerequisites and SponsorBlock outbound `sponsor.ajay.app` 4-hex prefix lookups (with toggle instructions and privacy disclosures) in `README.md` and `SECURITY.md`.
+
 ## [1.2.1] - 2026-12-26
 
 CLI/URL security hardening, verified build-time WebView2 NuGet pinning, process-launch integration tests, and documentation alignment release.

@@ -19,11 +19,11 @@ using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("StreamLite")]
-[assembly: AssemblyDescription("Ultra-Low-Wattage Cinema & Hardware PlayReady SL3000 Player for Windows")]
+[assembly: AssemblyDescription("Lightweight WebView2, mpv, and Docked-Edge Streaming Shell for Windows")]
 [assembly: AssemblyProduct("StreamLite")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 StreamLite Contributors (MIT License)")]
-[assembly: AssemblyVersion("1.2.1.0")]
-[assembly: AssemblyFileVersion("1.2.1.0")]
+[assembly: AssemblyVersion("1.2.2.0")]
+[assembly: AssemblyFileVersion("1.2.2.0")]
 
 namespace StreamLite
 {
@@ -373,6 +373,185 @@ namespace StreamLite
                     releaseUrl = uv.ToString().Trim();
             }
             catch { }
+        }
+
+        public enum WebMessageKind
+        {
+            Invalid = 0,
+            Stat = 1,
+            AddSite = 2,
+            RemoveSite = 3
+        }
+
+        public sealed class WebMessageCommand
+        {
+            public WebMessageKind Kind;
+            public string SiteName;
+            public string SiteUrl;
+            public long VideoW;
+            public long VideoH;
+            public long TotalFrames;
+            public long DroppedFrames;
+            public string KeySystem;
+        }
+
+        public const int MaxWebMessageChars = 4096;
+        public const int MaxLaunchpadSiteNameChars = 64;
+        public const int MaxLaunchpadSiteUrlChars = 2048;
+        public const int MaxCustomSites = 64;
+
+        static bool ContainsControlOrWhitespace(string s)
+        {
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (char.IsControl(s[i]) || char.IsWhiteSpace(s[i])) return true;
+            }
+            return false;
+        }
+
+        public static bool IsExactTrustedUri(string source, string expectedUrl)
+        {
+            if (string.IsNullOrEmpty(source) || string.IsNullOrEmpty(expectedUrl)) return false;
+            if (ContainsControlOrWhitespace(source)) return false;
+
+            Uri srcUri;
+            Uri expUri;
+            if (!Uri.TryCreate(source, UriKind.Absolute, out srcUri)) return false;
+            if (!Uri.TryCreate(expectedUrl, UriKind.Absolute, out expUri)) return false;
+            if (!srcUri.IsAbsoluteUri || !expUri.IsAbsoluteUri) return false;
+            if (srcUri.Scheme != Uri.UriSchemeHttp && srcUri.Scheme != Uri.UriSchemeHttps) return false;
+            if (!string.Equals(srcUri.Scheme, expUri.Scheme, StringComparison.OrdinalIgnoreCase)) return false;
+            if (!string.IsNullOrEmpty(srcUri.UserInfo)) return false;
+            if (string.IsNullOrEmpty(srcUri.IdnHost) || string.IsNullOrEmpty(expUri.IdnHost)) return false;
+            if (!string.Equals(srcUri.IdnHost, expUri.IdnHost, StringComparison.OrdinalIgnoreCase)) return false;
+            if (srcUri.Port != expUri.Port) return false;
+            if (!string.Equals(srcUri.AbsolutePath, expUri.AbsolutePath, StringComparison.Ordinal)) return false;
+            if (!string.IsNullOrEmpty(srcUri.Query) || !string.IsNullOrEmpty(srcUri.Fragment)) return false;
+            return true;
+        }
+
+        public static bool IsTrustedHomeMessageSource(string source, string expectedHomeUrl)
+        {
+            return IsExactTrustedUri(source, expectedHomeUrl);
+        }
+
+        public static bool IsAllowedStatMessageSource(string source, string expectedHomeUrl, string expectedLabUrl)
+        {
+            if (string.IsNullOrEmpty(source) || ContainsControlOrWhitespace(source)) return false;
+            if (IsExactTrustedUri(source, expectedHomeUrl) || IsExactTrustedUri(source, expectedLabUrl))
+                return true;
+            string norm;
+            return TryNormalizeHttpUrl(source, out norm);
+        }
+
+        static bool TryReadBoundedInt(Dictionary<string, object> m, string key, long maxVal, out long val)
+        {
+            val = 0;
+            object raw;
+            if (!m.TryGetValue(key, out raw) || raw == null) return true;
+            if (raw is int) val = (int)raw;
+            else if (raw is long) val = (long)raw;
+            else return false;
+            return val >= 0 && val <= maxVal;
+        }
+
+        public static bool TryParseWebMessage(
+            string messageSource,
+            string rawJson,
+            string expectedHomeUrl,
+            string expectedLabUrl,
+            out WebMessageCommand cmd)
+        {
+            cmd = null;
+            if (string.IsNullOrWhiteSpace(rawJson) || rawJson.Length > MaxWebMessageChars) return false;
+
+            Dictionary<string, object> m;
+            try
+            {
+                m = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(rawJson);
+            }
+            catch
+            {
+                return false;
+            }
+            if (m == null) return false;
+
+            object typObj;
+            if (!m.TryGetValue("type", out typObj) || !(typObj is string)) return false;
+            string typ = ((string)typObj).Trim();
+            if (string.IsNullOrEmpty(typ) || typ.Length > 32) return false;
+
+            if (string.Equals(typ, "addSite", StringComparison.Ordinal))
+            {
+                if (!IsTrustedHomeMessageSource(messageSource, expectedHomeUrl)) return false;
+                object nameObj, urlObj;
+                if (!m.TryGetValue("name", out nameObj) || !(nameObj is string)) return false;
+                if (!m.TryGetValue("url", out urlObj) || !(urlObj is string)) return false;
+
+                string rawName = (string)nameObj;
+                for (int i = 0; i < rawName.Length; i++)
+                    if (char.IsControl(rawName[i])) return false;
+                string cleanName = rawName.Replace("|", " ").Trim();
+                if (cleanName.Length == 0 || cleanName.Length > MaxLaunchpadSiteNameChars) return false;
+
+                string rawUrl = ((string)urlObj).Trim();
+                if (rawUrl.Length == 0 || rawUrl.Length > MaxLaunchpadSiteUrlChars || rawUrl.IndexOf('|') >= 0) return false;
+                string safeUrl;
+                if (!TryNormalizeHttpUrl(rawUrl, out safeUrl)) return false;
+
+                cmd = new WebMessageCommand { Kind = WebMessageKind.AddSite, SiteName = cleanName, SiteUrl = safeUrl };
+                return true;
+            }
+
+            if (string.Equals(typ, "removeSite", StringComparison.Ordinal))
+            {
+                if (!IsTrustedHomeMessageSource(messageSource, expectedHomeUrl)) return false;
+                object urlObj;
+                if (!m.TryGetValue("url", out urlObj) || !(urlObj is string)) return false;
+
+                string rawUrl = ((string)urlObj).Trim();
+                if (rawUrl.Length == 0 || rawUrl.Length > MaxLaunchpadSiteUrlChars || rawUrl.IndexOf('|') >= 0) return false;
+                string safeUrl;
+                if (!TryNormalizeHttpUrl(rawUrl, out safeUrl)) return false;
+
+                cmd = new WebMessageCommand { Kind = WebMessageKind.RemoveSite, SiteUrl = safeUrl };
+                return true;
+            }
+
+            if (string.Equals(typ, "stat", StringComparison.Ordinal))
+            {
+                if (!IsAllowedStatMessageSource(messageSource, expectedHomeUrl, expectedLabUrl)) return false;
+                long w, h, tot, drop;
+                if (!TryReadBoundedInt(m, "w", 16384, out w)) return false;
+                if (!TryReadBoundedInt(m, "h", 16384, out h)) return false;
+                if (!TryReadBoundedInt(m, "tot", 1000000000L, out tot)) return false;
+                if (!TryReadBoundedInt(m, "drop", 1000000000L, out drop)) return false;
+
+                string ks = null;
+                object ksObj;
+                if (m.TryGetValue("ks", out ksObj) && ksObj != null)
+                {
+                    if (!(ksObj is string)) return false;
+                    string ksStr = (string)ksObj;
+                    if (ksStr.Length > 128) return false;
+                    for (int i = 0; i < ksStr.Length; i++)
+                        if (char.IsControl(ksStr[i])) return false;
+                    ks = ksStr;
+                }
+
+                cmd = new WebMessageCommand
+                {
+                    Kind = WebMessageKind.Stat,
+                    VideoW = w,
+                    VideoH = h,
+                    TotalFrames = tot,
+                    DroppedFrames = drop,
+                    KeySystem = ks
+                };
+                return true;
+            }
+
+            return false;
         }
     }
 
@@ -1189,7 +1368,7 @@ namespace StreamLite
         {
             string h = HitTest(e.Location);
             if (h != _hover) { _hover = h; Cursor = string.IsNullOrEmpty(h) ? Cursors.Default : Cursors.Hand; Invalidate(); }
-            string wantTt = h == "mpv" ? (MpvBusy ? "Starting native mpv playback..." : "Watch in native mpv (d3d11va, lowest watt)")
+            string wantTt = h == "mpv" ? (MpvBusy ? "Starting native mpv playback..." : "Open current stream in native mpv (d3d11va, optional)")
                 : (h == "power" ? TooltipDetail
                 : (h == "home" || h == "homebtn" ? "Home Launchpad"
                 : (h == "refresh" ? "Reload Page (F5 / Ctrl+R)"
@@ -1391,7 +1570,7 @@ namespace StreamLite
             AddSectionLabel("POWER & PLAYBACK", 16, ref y);
             AddCycleRow("power", "Power Profile", () => { if (CyclePower != null) CyclePower(); }, ref y, w);
             AddCycleRow("quality", "YouTube Quality", () => { if (CycleQuality != null) CycleQuality(); }, ref y, w);
-            AddToggleRow("audioonly", "Audio-Only (Low Watt)", Theme.Mint, () => { if (ToggleAudioOnly != null) ToggleAudioOnly(); }, ref y, w);
+            AddToggleRow("audioonly", "Audio-Only Eco Mode", Theme.Mint, () => { if (ToggleAudioOnly != null) ToggleAudioOnly(); }, ref y, w);
             AddToggleRow("hz60", "Auto 60 Hz on Battery", Theme.Mint, () => { if (ToggleAuto60Hz != null) ToggleAuto60Hz(); }, ref y, w);
             AddToggleRow("shield", "Ad & Ambient Shield", Theme.Mint, () => { if (ToggleShield != null) ToggleShield(); }, ref y, w);
             AddToggleRow("sponsor", "SponsorBlock Skip", Theme.Mint, () => { if (ToggleSponsorBlock != null) ToggleSponsorBlock(); }, ref y, w);
@@ -1597,7 +1776,7 @@ namespace StreamLite
     const isYt = /(^|\.)youtube\.com$/i.test(location.hostname);
     injectCss(
       'streamlite-audio-only',
-      'video { opacity: 0.02 !important; } .html5-video-player { background: #0a0d13 !important; } .html5-video-player::after { content: ""AUDIO-ONLY ECO MODE · Lowest Watt""; position: absolute; inset: 0; display: grid; place-items: center; color: #34d399; font: 600 15px Segoe UI, sans-serif; letter-spacing: 0.08em; pointer-events: none; }',
+      'video { opacity: 0.02 !important; } .html5-video-player { background: #0a0d13 !important; } .html5-video-player::after { content: ""AUDIO-ONLY ECO MODE · Video Dimmed""; position: absolute; inset: 0; display: grid; place-items: center; color: #34d399; font: 600 15px Segoe UI, sans-serif; letter-spacing: 0.08em; pointer-events: none; }',
       isYt && !!(window.__slCfg && window.__slCfg.audioOnly)
     );
   }
@@ -1987,14 +2166,14 @@ namespace StreamLite
   .foot span b{color:#cbd5e1;font-weight:600}
 </style></head>
 <body><div class='shell'>
-  <div class='eyebrow'><span class='dot'></span>Ultra-Low-Watt Cinema Engine</div>
-  <h1>Pick a screen. Save every watt.</h1>
-  <p class='sub'>One active engine at a time. YouTube &amp; Twitch run ad-free with ambient shaders stripped; DRM sites launch seamlessly in isolated Edge HW-DRM.</p>
+  <div class='eyebrow'><span class='dot'></span>Lightweight Dual-Engine Shell</div>
+  <h1>Pick a screen. Skip browser bloat.</h1>
+  <p class='sub'>One active engine at a time. YouTube &amp; Twitch use best-effort ad/ambient filtering with optional mpv handoff; supported DRM sites open in an isolated docked Edge window.</p>
   <div class='grid'>
     <a class='card' style='--ac:#ff524a;--glow:rgba(255,82,74,.22)' href='https://www.youtube.com'><div class='icon'>▶</div><div><div class='name'>YouTube</div><div class='eng'>WV2 + mpv · SponsorBlk</div></div></a>
-    <a class='card' style='--ac:#e5202a;--glow:rgba(229,32,42,.24)' href='https://www.netflix.com'><div class='icon'>N</div><div><div class='name'>Netflix</div><div class='eng'>Edge SL3000</div></div></a>
-    <a class='card' style='--ac:#26baf5;--glow:rgba(38,186,245,.20)' href='https://www.primevideo.com'><div class='icon'>P</div><div><div class='name'>Prime Video</div><div class='eng'>Edge SL3000</div></div></a>
-    <a class='card' style='--ac:#7882ff;--glow:rgba(120,130,255,.22)' href='https://www.hotstar.com'><div class='icon'>★</div><div><div class='name'>Hotstar</div><div class='eng'>Edge SL3000</div></div></a>
+    <a class='card' style='--ac:#e5202a;--glow:rgba(229,32,42,.24)' href='https://www.netflix.com'><div class='icon'>N</div><div><div class='name'>Netflix</div><div class='eng'>Docked Edge</div></div></a>
+    <a class='card' style='--ac:#26baf5;--glow:rgba(38,186,245,.20)' href='https://www.primevideo.com'><div class='icon'>P</div><div><div class='name'>Prime Video</div><div class='eng'>Docked Edge</div></div></a>
+    <a class='card' style='--ac:#7882ff;--glow:rgba(120,130,255,.22)' href='https://www.hotstar.com'><div class='icon'>★</div><div><div class='name'>Hotstar</div><div class='eng'>Docked Edge</div></div></a>
     <a class='card' style='--ac:#a970ff;--glow:rgba(169,112,255,.22)' href='https://www.twitch.tv'><div class='icon'>T</div><div><div class='name'>Twitch</div><div class='eng'>WV2 + mpv · AdBlk</div></div></a>__CUSTOM_CARDS__
     <button type='button' class='card add-card' style='--ac:#34d399;--glow:rgba(52,211,153,.14)' id='sl-add-btn'><div class='icon'>+</div><div><div class='name'>Add Stream</div><div class='eng'>Pin custom site</div></div></button>
   </div>
@@ -2037,7 +2216,7 @@ namespace StreamLite
   td{padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05)} td:last-child{text-align:right;font-weight:600}
   .ok{color:var(--mint)}.warn{color:var(--amber)}.bad{color:var(--coral)} .mono{font:12px Consolas,monospace;color:var(--sub);word-break:break-word;margin-top:16px}
 </style></head>
-<body><div class='wrap'><h1>StreamLite DRM &amp; Hardware Decode Lab</h1><p class='sub'>Live PlayReady SL3000, HDCP, codec, HDR, and client-hint probe.</p>
+<body><div class='wrap'><h1>StreamLite EME &amp; Codec Capability Lab</h1><p class='sub'>Local browser interface check (PlayReady/Widevine/HDCP, codecs, HDR &amp; client hints). Capability presence does not guarantee provider DRM selection or stream resolution.</p>
 <div class='grid'>
 <div class='card'><h2>PlayReady SL3000</h2><table id='t-pr'></table></div>
 <div class='card'><h2>HDCP &amp; Widevine</h2><table id='t-hd'></table></div>
@@ -2485,7 +2664,7 @@ namespace StreamLite
                 {
                     ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                     var req = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/raidodex/StreamLite/releases/latest");
-                    req.UserAgent = "StreamLite-Updater/1.2.1";
+                    req.UserAgent = "StreamLite-Updater/1.2.2";
                     req.Accept = "application/vnd.github+json";
                     req.Timeout = 5000;
                     using (var resp = (HttpWebResponse)req.GetResponse())
@@ -2500,14 +2679,14 @@ namespace StreamLite
                 bool newer = false;
                 if (!string.IsNullOrEmpty(tag))
                 {
-                    try { newer = new Version(tag.TrimStart('v', 'V')) > new Version("1.2.1"); }
-                    catch { newer = !tag.Equals("v1.2.1", StringComparison.OrdinalIgnoreCase); }
+                    try { newer = new Version(tag.TrimStart('v', 'V')) > new Version("1.2.2"); }
+                    catch { newer = !tag.Equals("v1.2.2", StringComparison.OrdinalIgnoreCase); }
                 }
                 string msg = err != null
                     ? ("Update check failed: " + err)
                     : string.IsNullOrEmpty(tag)
                         ? "No releases found."
-                        : (newer ? ("Update available: " + tag) : ("Up to date (v1.2.1, latest " + tag + ")"));
+                        : (newer ? ("Update available: " + tag) : ("Up to date (v1.2.2, latest " + tag + ")"));
 
                 if (!IsDisposed && IsHandleCreated)
                 {
@@ -2570,8 +2749,8 @@ namespace StreamLite
             bool hasMpv = !string.IsNullOrEmpty(Program.FindMpvExe());
             _hasMpvInstalled = hasMpv;
             string eng = _isDockedMode
-                ? (_lastVcnMhz > 0 ? string.Format("Edge SL3K · dGPU {0} · VCN {1}MHz · Dec {2:N0}%", _lastRtx, _lastVcnMhz, _lastDecPct)
-                                   : string.Format("Edge SL3K · dGPU {0} · Dec {1:N0}%", _lastRtx, _lastDecPct))
+                ? (_lastVcnMhz > 0 ? string.Format("Edge Dock · dGPU {0} · VCN {1}MHz · Dec {2:N0}%", _lastRtx, _lastVcnMhz, _lastDecPct)
+                                   : string.Format("Edge Dock · dGPU {0} · Dec {1:N0}%", _lastRtx, _lastDecPct))
                 : string.Format("WV2 {0} · dGPU {1} · Dec {2:N0}%", _runtimeVer.Split('.')[0], _lastRtx, _lastDecPct);
             string meta = string.Format("{0} · {1} Hz · Eco {2}\r\nDRM: {3} · {4}", _lastVideoStat, hz, _ecoApplied ? "ON" : "OFF", _lastKs, _miniPip ? "Mini PiP" : (_isDockedMode ? "1 engine (WV2 off)" : "1 engine (WV2)"));
             _menu.Sync(_settings, _currentUrl, _isDockedMode, muted, TopMost, _miniPip, hasMpv, _mpvInstalling, eng, meta, keepOpen);
@@ -3025,7 +3204,7 @@ namespace StreamLite
                 string name = HtmlEscape(item[0]);
                 string url = HtmlEscape(item[1]);
                 string ini = item[0].Length > 0 ? HtmlEscape(item[0].Substring(0, 1).ToUpperInvariant()) : "•";
-                string eng = IsDrmDockUrl(item[1]) ? "Edge SL3000" : "Custom Stream";
+                string eng = IsDrmDockUrl(item[1]) ? "Docked Edge" : "Custom Stream";
                 sb.Append("<a class='card' style='--ac:#38bdf8;--glow:rgba(56,189,248,.18)' href='").Append(url).Append("'>");
                 sb.Append("<button type='button' class='del' data-url='").Append(url).Append("' title='Remove'>×</button>");
                 sb.Append("<div class='icon'>").Append(ini).Append("</div><div><div class='name'>").Append(name).Append("</div><div class='eng'>").Append(eng).Append("</div></div></a>");
@@ -3071,7 +3250,7 @@ namespace StreamLite
 
                 cw.PermissionRequested += (ps, pe) => { if (pe.PermissionKind == CoreWebView2PermissionKind.Autoplay) pe.State = CoreWebView2PermissionState.Allow; else if (pe.PermissionKind == CoreWebView2PermissionKind.Notifications) pe.State = CoreWebView2PermissionState.Deny; };
 
-                // Enforce top-level navigation policy against unvalidated redirects & schemes, and route DRM hosts into Docked Edge SL3000!
+                // Enforce top-level navigation policy against unvalidated redirects & schemes, and route supported DRM hosts into docked Edge.
                 cw.NavigationStarting += (ns, ne) =>
                 {
                     if (!StreamLiteSecurity.IsAllowedWebViewTopLevelUri(ne.Uri))
@@ -3117,7 +3296,20 @@ namespace StreamLite
                 };
 
                 var verifyTcs = !string.IsNullOrEmpty(_verifyPath) ? new TaskCompletionSource<string>() : null;
-                cw.WebMessageReceived += (ws, we) => { try { string raw = we.TryGetWebMessageAsString(); if (verifyTcs != null) verifyTcs.TrySetResult(raw); BeginInvoke(new Action(() => ParseStatJson(raw))); } catch { } };
+                cw.WebMessageReceived += (ws, we) =>
+                {
+                    try
+                    {
+                        string src = we.Source;
+                        string raw = we.TryGetWebMessageAsString();
+                        StreamLiteSecurity.WebMessageCommand cmd;
+                        if (!StreamLiteSecurity.TryParseWebMessage(src, raw, HomeUrl, LabUrl, out cmd)) return;
+                        if (verifyTcs != null && cmd.Kind == StreamLiteSecurity.WebMessageKind.Stat)
+                            verifyTcs.TrySetResult(raw);
+                        BeginInvoke(new Action(() => ApplyValidatedWebMessage(cmd)));
+                    }
+                    catch { }
+                };
                 cw.SourceChanged += (s, e) => { if (!IsDisposed && !_isDockedMode) BeginInvoke(new Action(() => { _currentUrl = cw.Source; _bar.ActiveService = DetectServiceName(_currentUrl); SyncMpvPillVisibility(); _bar.Invalidate(); })); };
                 cw.DocumentTitleChanged += (s, e) => { if (!IsDisposed && !_isDockedMode) BeginInvoke(new Action(() => Text = string.IsNullOrEmpty(cw.DocumentTitle) ? "StreamLite" : cw.DocumentTitle + " · StreamLite")); };
                 cw.ContainsFullScreenElementChanged += (s, e) => { if (!IsDisposed && !_isDockedMode) BeginInvoke(new Action(() => { if (cw.ContainsFullScreenElement != _fullScreen) ToggleFullscreen(); })); };
@@ -3157,37 +3349,30 @@ namespace StreamLite
             catch (Exception ex) { MessageBox.Show("WebView2 Init failed:\n" + ex.Message, "StreamLite", MessageBoxButtons.OK, MessageBoxIcon.Error); }
         }
 
-        void HandleLaunchpadMessage(string raw)
+        void ApplyValidatedWebMessage(StreamLiteSecurity.WebMessageCommand cmd)
         {
             try
             {
-                var m = _json.Deserialize<Dictionary<string, object>>(raw);
-                if (m == null) return;
-                string typ = GetStr(m, "type", "");
-                if (typ == "addSite")
+                if (cmd == null) return;
+                if (cmd.Kind == StreamLiteSecurity.WebMessageKind.AddSite)
                 {
-                    string name = GetStr(m, "name", "").Replace("|", " ").Trim();
-                    string url;
-                    if (!string.IsNullOrEmpty(name) && StreamLiteSecurity.TryNormalizeHttpUrl(GetStr(m, "url", "").Replace("|", "").Trim(), out url))
+                    var list = LoadCustomSites();
+                    if (list.Count < StreamLiteSecurity.MaxCustomSites
+                        && !list.Exists(x => string.Equals(x[1], cmd.SiteUrl, StringComparison.OrdinalIgnoreCase)))
                     {
-                        var list = LoadCustomSites();
-                        if (!list.Exists(x => string.Equals(x[1], url, StringComparison.OrdinalIgnoreCase)))
-                        {
-                            list.Add(new[] { name, url });
-                            Directory.CreateDirectory(Path.GetDirectoryName(LaunchpadIniPath));
-                            var lines = new List<string>();
-                            foreach (var x in list) lines.Add(x[0] + "|" + x[1]);
-                            File.WriteAllLines(LaunchpadIniPath, lines.ToArray(), Encoding.UTF8);
-                            WriteBuiltInAssets();
-                            if (_wv != null && _wv.CoreWebView2 != null) _wv.CoreWebView2.Reload();
-                        }
+                        list.Add(new[] { cmd.SiteName, cmd.SiteUrl });
+                        Directory.CreateDirectory(Path.GetDirectoryName(LaunchpadIniPath));
+                        var lines = new List<string>();
+                        foreach (var x in list) lines.Add(x[0] + "|" + x[1]);
+                        File.WriteAllLines(LaunchpadIniPath, lines.ToArray(), Encoding.UTF8);
+                        WriteBuiltInAssets();
+                        if (_wv != null && _wv.CoreWebView2 != null) _wv.CoreWebView2.Reload();
                     }
                 }
-                else if (typ == "removeSite")
+                else if (cmd.Kind == StreamLiteSecurity.WebMessageKind.RemoveSite)
                 {
-                    string url = GetStr(m, "url", "").Trim();
                     var list = LoadCustomSites();
-                    if (list.RemoveAll(x => string.Equals(x[1], url, StringComparison.OrdinalIgnoreCase)) > 0)
+                    if (list.RemoveAll(x => string.Equals(x[1], cmd.SiteUrl, StringComparison.OrdinalIgnoreCase)) > 0)
                     {
                         var lines = new List<string>();
                         foreach (var x in list) lines.Add(x[0] + "|" + x[1]);
@@ -3196,26 +3381,14 @@ namespace StreamLite
                         if (_wv != null && _wv.CoreWebView2 != null) _wv.CoreWebView2.Reload();
                     }
                 }
-            }
-            catch { }
-        }
-
-        void ParseStatJson(string raw)
-        {
-            try
-            {
-                if (string.IsNullOrEmpty(raw)) return;
-                if (raw.Contains("\"type\":\"addSite\"") || raw.Contains("\"type\":\"removeSite\""))
+                else if (cmd.Kind == StreamLiteSecurity.WebMessageKind.Stat)
                 {
-                    HandleLaunchpadMessage(raw);
-                    return;
+                    _lastVideoStat = (cmd.VideoW > 0 && cmd.VideoH > 0)
+                        ? string.Format("{0}x{1} (drop {2}/{3})", cmd.VideoW, cmd.VideoH, cmd.DroppedFrames, cmd.TotalFrames)
+                        : "No active video";
+                    if (!string.IsNullOrEmpty(cmd.KeySystem)) _lastKs = cmd.KeySystem;
+                    if (_menu.Visible) RefreshMenuText(false);
                 }
-                if (!raw.Contains("\"type\":\"stat\"")) return;
-                var m = _json.Deserialize<Dictionary<string, object>>(raw); if (m == null) return;
-                long w = GetLong(m, "w"), h = GetLong(m, "h"), tot = GetLong(m, "tot"), drop = GetLong(m, "drop");
-                _lastVideoStat = (w > 0 && h > 0) ? string.Format("{0}x{1} (drop {2}/{3})", w, h, drop, tot) : "No active video";
-                _lastKs = GetStr(m, "ks", _lastKs);
-                if (_menu.Visible) RefreshMenuText(false);
             }
             catch { }
         }
@@ -3411,7 +3584,7 @@ namespace StreamLite
             Show(); PerformLayout(); Application.DoEvents();
             if (showMenu)
             {
-                _runtimeVer = "159.0.4402.55"; _lastRtx = "D3"; _lastVcnMhz = 800; _lastDecPct = 4.2; _lastVideoStat = "1280x720 (drop 0/412)"; _lastKs = "PlayReady SL3000";
+                _runtimeVer = "159.0.4402.55"; _lastRtx = "D3"; _lastVcnMhz = 800; _lastDecPct = 4.2; _lastVideoStat = "1280x720 (drop 0/412)"; _lastKs = "Pure Mode";
                 RefreshMenuText(true); _menu.Location = new Point(Left + Width - _menu.Width - 10, Top + BarHeight + 6);
                 _menu.Show(this); _menu.ActiveControl = null; Application.DoEvents();
                 using (var bmp = new Bitmap(Width, Height))

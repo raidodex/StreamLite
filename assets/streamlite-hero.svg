@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" role="img" aria-labelledby="sl-hero-title sl-hero-desc">
-  <title id="sl-hero-title">StreamLite: Ultra-Low-Wattage Cinema &amp; PlayReady SL3000 Player</title>
-  <desc id="sl-hero-desc">Animated hero banner for StreamLite showing a sleek rounded crystal play prism emblem, iGPU LUID pinning, PlayReady SL3000 Edge dock, WebView2 eco mode, native mpv handoff, and discrete GPU D3cold sleep isolation.</desc>
+  <title id="sl-hero-title">StreamLite: Lightweight WebView2, mpv, and Docked-Edge Streaming Shell</title>
+  <desc id="sl-hero-desc">Animated hero banner for StreamLite showing a sleek crystal play prism emblem, DXGI iGPU LUID routing, isolated Docked Edge windowing, WebView2 mode, optional native mpv handoff, and PnP D3 sleep status.</desc>
   <defs>
     <style>
       .mono { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
@@ -161,14 +161,14 @@
       <rect x="0" y="0" width="366" height="28" rx="14" fill="#0b1f1c" stroke="#1b4d3e" stroke-width="1.2"/>
       <circle cx="17" cy="14" r="9" fill="url(#beaconHalo)" class="beacon"/>
       <circle cx="17" cy="14" r="4" fill="#34d399" class="beacon"/>
-      <text x="30" y="18.5" class="mono" font-size="11" font-weight="700" letter-spacing="1" fill="#6ee7b7">SL3000 HW-DRM · iGPU LOCK · D3COLD SAFE</text>
+      <text x="30" y="18.5" class="mono" font-size="11" font-weight="700" letter-spacing="1" fill="#6ee7b7">WEBVIEW2 · iGPU LUID · DOCKED EDGE</text>
     </g>
 
     <text x="-2" y="92" class="sans" font-size="64" font-weight="800" letter-spacing="-1.2" fill="#f8fafc">STREAM<tspan fill="url(#wordGrad)">LITE</tspan></text>
 
-    <text x="0" y="128" class="sans" font-size="19" font-weight="500" fill="#cbd5e1">Ultra-low-wattage cinema shell for Windows x64.</text>
-    <text x="0" y="156" class="sans" font-size="14" font-weight="400" fill="#94a3b8">Ad-free WebView2 or native <tspan fill="#34d399" font-weight="600">mpv (d3d11va)</tspan> for YouTube &amp; Twitch.</text>
-    <text x="0" y="177" class="sans" font-size="14" font-weight="400" fill="#94a3b8">Isolated Docked Edge <tspan fill="#38bdf8" font-weight="600">SL3000</tspan> for Netflix, Prime &amp; Hotstar.</text>
+    <text x="0" y="128" class="sans" font-size="19" font-weight="500" fill="#cbd5e1">Lightweight dual-engine streaming shell for Windows x64.</text>
+    <text x="0" y="156" class="sans" font-size="14" font-weight="400" fill="#94a3b8">WebView2 or optional native <tspan fill="#34d399" font-weight="600">mpv (d3d11va)</tspan> for YouTube &amp; Twitch.</text>
+    <text x="0" y="177" class="sans" font-size="14" font-weight="400" fill="#94a3b8">Isolated Docked Edge for Netflix, Prime &amp; Hotstar.</text>
 
     <g transform="translate(0, 198)">
       <line x1="0" y1="12" x2="144" y2="12" stroke="#1e293b" stroke-width="2"/>
@@ -189,7 +189,7 @@
     <circle cx="18" cy="18" r="3.8" fill="#34d399" class="beacon"/>
     <text x="30" y="22" class="mono" font-size="11" font-weight="700" fill="#e2e8f0">CINEMA BAR · LIVE TELEMETRY</text>
     <rect x="322" y="8" width="92" height="20" rx="10" fill="#0d2a25" stroke="#1b5e4a"/>
-    <text x="368" y="21.5" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#34d399">dGPU D3 · 0W</text>
+    <text x="368" y="21.5" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#34d399">dGPU PnP D3</text>
 
     <!-- Oscilloscope Wave Box -->
     <rect x="16" y="46" width="396" height="76" rx="8" fill="#070a11" stroke="#1b2638"/>
@@ -211,7 +211,7 @@
       <rect width="192" height="68" rx="8" fill="#101826" stroke="#223552"/>
       <text x="12" y="21" class="mono" font-size="10" font-weight="700" fill="#38bdf8">DOCKED EDGE TRACK</text>
       <text x="12" y="40" class="sans" font-size="13.5" font-weight="700" fill="#f8fafc">Netflix · Prime · Hotstar</text>
-      <text x="12" y="56" class="mono" font-size="10" fill="#94a3b8">SL3000 · WV2 Freed</text>
+      <text x="12" y="56" class="mono" font-size="10" fill="#94a3b8">Edge --app · WV2 Freed</text>
     </g>
   </g>
 
@@ -226,8 +226,8 @@
     <g transform="translate(298, 0)">
       <rect width="276" height="62" rx="10" fill="#0d131f" stroke="#1e2d42"/>
       <line x1="14" y1="0" x2="96" y2="0" stroke="#34d399" stroke-width="2.5"/>
-      <text x="16" y="24" font-size="10.5" font-weight="700" fill="#34d399">HARDWARE DRM</text>
-      <text x="16" y="46" font-size="14" font-weight="700" fill="#f1f5f9">PlayReady SL3000 + HDCP 2.2</text>
+      <text x="16" y="24" font-size="10.5" font-weight="700" fill="#34d399">DOCKED EDGE</text>
+      <text x="16" y="46" font-size="14" font-weight="700" fill="#f1f5f9">GWL_HWNDPARENT (Zero SetParent)</text>
     </g>
     <g transform="translate(596, 0)">
       <rect width="276" height="62" rx="10" fill="#0d131f" stroke="#1e2d42"/>
