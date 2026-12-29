@@ -433,6 +433,64 @@ namespace StreamLiteTests
 
             RunProcessIntegrationTests();
 
+            // Regression tests for RunStdoutProcessWithTimeout (prevents ReadToEnd deadlock/hang before WaitForExit)
+            var swTimeout = System.Diagnostics.Stopwatch.StartNew();
+            string timedOutRes = StreamLiteSecurity.RunStdoutProcessWithTimeout(
+                "powershell.exe",
+                "-NoProfile -NonInteractive -Command \"Start-Sleep -Seconds 6\"",
+                300);
+            swTimeout.Stop();
+            AssertTrue(timedOutRes == null && swTimeout.ElapsedMilliseconds < 3000,
+                "RunStdoutProcessWithTimeout enforces timeout and kills hung child (" + swTimeout.ElapsedMilliseconds + "ms)");
+
+            string fastOut = StreamLiteSecurity.RunStdoutProcessWithTimeout(
+                "powershell.exe",
+                "-NoProfile -NonInteractive -Command \"Write-Output 'https://example.com/video.mp4'\"",
+                5000);
+            AssertTrue(fastOut != null && fastOut.Trim() == "https://example.com/video.mp4",
+                "RunStdoutProcessWithTimeout captures stdout cleanly on success");
+
+            string errExit = StreamLiteSecurity.RunStdoutProcessWithTimeout(
+                "powershell.exe",
+                "-NoProfile -NonInteractive -Command \"Write-Output 'https://example.com/bad.mp4'; exit 2\"",
+                5000);
+            AssertTrue(errExit == null,
+                "RunStdoutProcessWithTimeout returns null on non-zero exit code");
+
+            string noisyOut = StreamLiteSecurity.RunStdoutProcessWithTimeout(
+                "powershell.exe",
+                "-NoProfile -NonInteractive -Command \"1..250 | ForEach-Object { [Console]::Error.WriteLine('ERR_' + $_ + ('x' * 64)) }; Write-Output 'https://example.com/noisy.mp4'\"",
+                5000);
+            AssertTrue(noisyOut != null && noisyOut.Trim() == "https://example.com/noisy.mp4",
+                "RunStdoutProcessWithTimeout drains heavy stderr (>16KB) without pipe deadlock");
+
+            string pidFile = Path.Combine(Path.GetTempPath(), "sl_tree_test_" + System.Diagnostics.Process.GetCurrentProcess().Id + ".pid");
+            try { if (File.Exists(pidFile)) File.Delete(pidFile); } catch { }
+            string spawnCmd = string.Format(
+                "-NoProfile -NonInteractive -Command \"$c = Start-Process cmd.exe -ArgumentList '/c ping -n 20 127.0.0.1 >nul' -WindowStyle Hidden -PassThru; Set-Content -Path '{0}' -Value $c.Id; Start-Sleep -Seconds 15\"",
+                pidFile.Replace("'", "''"));
+            string treeRes = StreamLiteSecurity.RunStdoutProcessWithTimeout("powershell.exe", spawnCmd, 1500);
+            bool childDead = false;
+            int childPid = 0;
+            try
+            {
+                if (File.Exists(pidFile) && int.TryParse(File.ReadAllText(pidFile).Trim(), out childPid) && childPid > 0)
+                {
+                    try
+                    {
+                        using (var cp = System.Diagnostics.Process.GetProcessById(childPid))
+                        {
+                            childDead = cp.HasExited || cp.WaitForExit(1000);
+                            if (!childDead) { try { cp.Kill(); } catch { } }
+                        }
+                    }
+                    catch (ArgumentException) { childDead = true; }
+                }
+            }
+            finally { try { if (File.Exists(pidFile)) File.Delete(pidFile); } catch { } }
+            AssertTrue(treeRes == null && childPid > 0 && childDead,
+                "RunStdoutProcessWithTimeout terminates descendant child process tree on timeout");
+
             Console.WriteLine(string.Format("=== STREAMLITE UNIT + INTEGRATION TESTS: {0} passed, {1} failed ===", _passed, _failed));
             return _failed == 0 ? 0 : 1;
         }

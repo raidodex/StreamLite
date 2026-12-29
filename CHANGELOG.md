@@ -3,6 +3,16 @@
 All notable changes to **StreamLite** are documented in this file.
 Releases are published at https://github.com/raidodex/StreamLite/releases.
 
+## [1.2.3] - 2026-12-29
+
+Reliability, subprocess-timeout/tree cleanup, installer pipe-deadlock fix, GPU counter thread safety, and Mini PiP transition fix.
+
+- **`yt-dlp` Pre-Resolve Timeout & Tree Cleanup (`StreamLiteSecurity.RunStdoutProcessWithTimeout`, `KillProcessTree`):** Fixed synchronous `StandardOutput.ReadToEnd()` running before `WaitForExit(14000)` in `LaunchCurrentInMpv`, which could hang indefinitely and lock the `▶ mpv` pill on `"▶ loading"`. Drains stdout and stderr asynchronously, enforces the `14000ms` timeout, terminates hung process trees via `taskkill.exe /T /F /PID` (`Kill()` fallback), and flushes stdout cleanly on exit.
+- **1-Click `winget` Pipe-Deadlock Fix (`InstallMpvAddonAsync`):** Removed unused `RedirectStandardOutput` / `RedirectStandardError` flags that could stall `winget` once pipe buffers filled, added `null`-process and non-zero exit-code reporting, and terminates timed-out installer process trees via `KillProcessTree`.
+- **GPU Decode Counter Synchronization (`ClearGpuCounters`):** Wrapped `_gpuDecCounters` disposal and clearing in `lock (_gpuLock)` to match `SampleVideoDecodePctForPid`.
+- **Mini PiP → Docked Edge State Cleanup (`EnterDockedModeAsync`):** Resets `_miniPip = false`, restores `TopMost = _prePipTopMost`, and preserves valid `_prePipBounds` as `_normalModeBounds` when switching directly from Mini PiP (`F10`) to a DRM Docked Edge service.
+- **Regression Coverage (`tests/StreamLiteTests.cs`):** Expanded unit + `ArgSpy.exe` + real-subprocess suite to **`211 passed, 0 failed`**.
+
 ## [1.2.2] - 2026-12-27
 
 WebView2 `WebMessageReceived` origin/payload security hardening, accurate DRM and power documentation/metadata corrections, and expanded regression coverage.

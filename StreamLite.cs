@@ -22,8 +22,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Lightweight WebView2, mpv, and Docked-Edge Streaming Shell for Windows")]
 [assembly: AssemblyProduct("StreamLite")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 StreamLite Contributors (MIT License)")]
-[assembly: AssemblyVersion("1.2.2.0")]
-[assembly: AssemblyFileVersion("1.2.2.0")]
+[assembly: AssemblyVersion("1.2.3.0")]
+[assembly: AssemblyFileVersion("1.2.3.0")]
 
 namespace StreamLite
 {
@@ -292,6 +292,60 @@ namespace StreamLite
                 return true;
             }
             return false;
+        }
+
+        internal static void KillProcessTree(Process p)
+        {
+            if (p == null) return;
+            try
+            {
+                if (!p.HasExited)
+                {
+                    var psi = new ProcessStartInfo("taskkill.exe", "/T /F /PID " + p.Id)
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    };
+                    using (var tk = Process.Start(psi))
+                    {
+                        if (tk != null) tk.WaitForExit(3000);
+                    }
+                }
+            }
+            catch { }
+            try { if (!p.HasExited) p.Kill(); } catch { }
+            try { p.WaitForExit(1000); } catch { }
+        }
+
+        public static string RunStdoutProcessWithTimeout(string exePath, string args, int timeoutMs)
+        {
+            var psi = new ProcessStartInfo(exePath, args)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            using (var pr = Process.Start(psi))
+            {
+                if (pr == null) return null;
+                var stdout = new StringBuilder();
+                pr.OutputDataReceived += (s, e) =>
+                {
+                    if (e.Data != null) lock (stdout) stdout.AppendLine(e.Data);
+                };
+                pr.ErrorDataReceived += (s, e) => { };
+                pr.BeginOutputReadLine();
+                pr.BeginErrorReadLine();
+                if (!pr.WaitForExit(timeoutMs))
+                {
+                    KillProcessTree(pr);
+                    return null;
+                }
+                pr.WaitForExit();
+                if (pr.ExitCode != 0) return null;
+                lock (stdout) return stdout.ToString();
+            }
         }
 
         public static string[] ResolveStreamsWithProcess(string ytCache, string ytdlExe, string nodeExe, string fmt, string safeLaunchUrl, Func<string, string, string> runAndReadStdout)
@@ -2575,14 +2629,7 @@ namespace StreamLite
                     string ytCache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"StreamLite\ytdlp-cache");
                     Directory.CreateDirectory(ytCache);
                     resolved = await Task.Run(() => StreamLiteSecurity.ResolveStreamsWithProcess(ytCache, ytdl, node, fmt, url, (exePath, yArgs) =>
-                    {
-                        var psi = new ProcessStartInfo(exePath, yArgs) { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
-                        using (var pr = Process.Start(psi))
-                        {
-                            string output = pr.StandardOutput.ReadToEnd();
-                            return (pr.WaitForExit(14000) && pr.ExitCode == 0) ? output : null;
-                        }
-                    }));
+                        StreamLiteSecurity.RunStdoutProcessWithTimeout(exePath, yArgs, 14000)));
                 }
 
                 // Sample exact timestamp & pause WebView2 right as mpv spawns (zero frozen wait screen!)
@@ -2627,13 +2674,20 @@ namespace StreamLite
                         var psi = new ProcessStartInfo("winget", "install --id " + pkg + " -e --accept-source-agreements --accept-package-agreements")
                         {
                             UseShellExecute = false,
-                            CreateNoWindow = true,
-                            RedirectStandardOutput = true,
-                            RedirectStandardError = true
+                            CreateNoWindow = true
                         };
                         using (var p = Process.Start(psi))
                         {
-                            if (p != null) p.WaitForExit(180000);
+                            if (p == null) { err = "Failed to start winget for " + pkg + "."; continue; }
+                            if (!p.WaitForExit(180000))
+                            {
+                                StreamLiteSecurity.KillProcessTree(p);
+                                err = "winget timed out installing " + pkg + ".";
+                            }
+                            else if (p.ExitCode != 0 && err == null)
+                            {
+                                err = "winget exited with code " + p.ExitCode + " for " + pkg + ".";
+                            }
                         }
                     }
                 }
@@ -2664,7 +2718,7 @@ namespace StreamLite
                 {
                     ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                     var req = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/raidodex/StreamLite/releases/latest");
-                    req.UserAgent = "StreamLite-Updater/1.2.2";
+                    req.UserAgent = "StreamLite-Updater/1.2.3";
                     req.Accept = "application/vnd.github+json";
                     req.Timeout = 5000;
                     using (var resp = (HttpWebResponse)req.GetResponse())
@@ -2679,14 +2733,14 @@ namespace StreamLite
                 bool newer = false;
                 if (!string.IsNullOrEmpty(tag))
                 {
-                    try { newer = new Version(tag.TrimStart('v', 'V')) > new Version("1.2.2"); }
-                    catch { newer = !tag.Equals("v1.2.2", StringComparison.OrdinalIgnoreCase); }
+                    try { newer = new Version(tag.TrimStart('v', 'V')) > new Version("1.2.3"); }
+                    catch { newer = !tag.Equals("v1.2.3", StringComparison.OrdinalIgnoreCase); }
                 }
                 string msg = err != null
                     ? ("Update check failed: " + err)
                     : string.IsNullOrEmpty(tag)
                         ? "No releases found."
-                        : (newer ? ("Update available: " + tag) : ("Up to date (v1.2.2, latest " + tag + ")"));
+                        : (newer ? ("Update available: " + tag) : ("Up to date (v1.2.3, latest " + tag + ")"));
 
                 if (!IsDisposed && IsHandleCreated)
                 {
@@ -2947,6 +3001,12 @@ namespace StreamLite
             url = safeUrl;
             string edge = Program.FindEdgeExe();
             if (string.IsNullOrEmpty(edge)) { await EnsureWebViewLoadedAsync(url); return; }
+            if (_miniPip)
+            {
+                _miniPip = false;
+                TopMost = _prePipTopMost;
+                if (_prePipBounds.Width >= 920 && _prePipBounds.Height >= 520) _normalModeBounds = _prePipBounds;
+            }
             if (!_isDockedMode)
             {
                 if (WindowState == FormWindowState.Normal && Bounds.Width >= 920 && Bounds.Height >= 520) _normalModeBounds = Bounds;
@@ -3487,7 +3547,14 @@ namespace StreamLite
             }
         }
 
-        void ClearGpuCounters() { foreach (var pc in _gpuDecCounters.Values) { try { pc.Dispose(); } catch { } } _gpuDecCounters.Clear(); }
+        void ClearGpuCounters()
+        {
+            lock (_gpuLock)
+            {
+                foreach (var pc in _gpuDecCounters.Values) { try { pc.Dispose(); } catch { } }
+                _gpuDecCounters.Clear();
+            }
+        }
 
         void ApplyEcoQoSToActiveEngineTree(bool enable)
         {

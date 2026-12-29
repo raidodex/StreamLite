@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | :--- | :--- |
-| `1.2.x` | Yes (current target: `v1.2.2`; prior releases: `v1.2.1`, `v1.2.0`) |
+| `1.2.x` | Yes (current target: `v1.2.3`; prior releases: `v1.2.2`, `v1.2.1`, `v1.2.0`) |
 
 ## Security Boundaries
 
@@ -41,12 +41,12 @@ StreamLite makes outbound network requests beyond websites you explicitly naviga
 3. **Browser Engine Traffic:**
    - WebView2 and Docked Edge `--app=` windows connect directly to your chosen streaming sites and any endpoints required by the installed Microsoft Edge WebView2 Runtime / Edge browser.
 
-## Executable Checksum (v1.2.2)
+## Executable Checksum (v1.2.3)
 
-See `SHA256SUMS.txt` alongside the release archive for the exact `StreamLite-v1.2.2-win-x64.zip` archive size and SHA-256 checksum.
+See `SHA256SUMS.txt` alongside the release archive for the exact `StreamLite-v1.2.3-win-x64.zip` archive size and SHA-256 checksum.
 
-- **`StreamLite.exe`** (`363,008` bytes)
-  - SHA-256: `F302DA05196C8F4E77D088BF3070CDF402CE1ACA2DD64CEFB4D950304473AC83`
+- **`StreamLite.exe`** (`364,544` bytes)
+  - SHA-256: `6293538B7BFCCD5330BE5D549413A971DE6D6883D6EFEBECBBFE36DB7C361DE0`
 
 *(New or unsigned downloads may trigger Windows Defender SmartScreen warnings; SmartScreen depends on publisher and file-hash reputation, and unsigned executables cannot accumulate publisher certificate reputation. Verify the published SHA-256 hashes above or compile straight from source via `build_streamlite.ps1`.)*
 

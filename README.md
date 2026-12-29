@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/raidodex/StreamLite/releases"><img src="https://img.shields.io/badge/Release-v1.2.2-38bdf8?style=for-the-badge" alt="StreamLite v1.2.2"></a>
+  <a href="https://github.com/raidodex/StreamLite/releases"><img src="https://img.shields.io/badge/Release-v1.2.3-38bdf8?style=for-the-badge" alt="StreamLite v1.2.3"></a>
   <a href="https://getstreamlite.vercel.app"><img src="https://img.shields.io/badge/Website-getstreamlite.vercel.app-34d399?style=for-the-badge" alt="StreamLite Website"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-34d399?style=for-the-badge" alt="MIT License"></a>
-  <a href="https://github.com/raidodex/StreamLite/releases"><img src="https://img.shields.io/badge/EXE-354.5%20KB%20x64-38bdf8?style=for-the-badge" alt="354.5 KB EXE"></a>
+  <a href="https://github.com/raidodex/StreamLite/releases"><img src="https://img.shields.io/badge/EXE-356.0%20KB%20x64-38bdf8?style=for-the-badge" alt="356.0 KB EXE"></a>
   <img src="https://img.shields.io/badge/Runtime-WebView2_Evergreen-34d399?style=for-the-badge" alt="WebView2 Evergreen Runtime">
   <img src="https://img.shields.io/badge/GPU_Pin-iGPU_LUID_Route-22d3ee?style=for-the-badge" alt="iGPU LUID Route">
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-64748b?style=for-the-badge" alt="Windows 10/11 x64">
@@ -18,7 +18,7 @@
 
 Full desktop browsers keep extensions, sidebars, background updaters, ambient lighting shaders (`#cinematics`), and Vulkan device probes running while you watch video on a laptop. StreamLite offers a focused Windows shell that keeps **one active engine resident at a time**, routes Chromium/WebView2 rendering toward your **integrated GPU via DXGI Adapter LUID** (`--use-adapter-luid --disable-vulkan`), applies best-effort ad/ambient filtering on YouTube and Twitch, optionally skips YouTube sponsor segments via **SponsorBlock**, supports an **optional 1-click handoff to `mpv` (`hwdec=d3d11va`)**, provides **Mini PiP (`F10`)** and customizable Launchpad cards, and opens supported DRM platforms (`Netflix`, `Prime Video`, `Hotstar`, `Apple TV+`) in an isolated, flush-docked chromeless `msedge --app=` window (`GWL_HWNDPARENT`, without `SetParent`) while disposing WebView2.
 
-StreamLite is **354.5 KB** (`363,008` bytes) paired with three hash-verified Microsoft Edge WebView2 `1.0.3240.44` SDK DLLs (`Microsoft.Web.WebView2.Core.dll`, `Microsoft.Web.WebView2.WinForms.dll`, `WebView2Loader.dll`).
+StreamLite is **356.0 KB** (`364,544` bytes) paired with three hash-verified Microsoft Edge WebView2 `1.0.3240.44` SDK DLLs (`Microsoft.Web.WebView2.Core.dll`, `Microsoft.Web.WebView2.WinForms.dll`, `WebView2Loader.dll`).
 
 > **DRM, Power, Filtering & SmartScreen Transparency:**
 > - **DRM & Streaming Quality:** The offline capability page (`diag.streamlite.local/lab.html`) only probes local browser/OS EME interfaces (`requestMediaKeySystemAccess`, `getStatusForPolicy`, `decodingInfo`). Interface availability does **not** prove a streaming service will select `PlayReady SL3000`, enforce `HDCP 2.2`, or deliver `720p`/`1080p`/`4K`. In prior Netflix testing on WebView2, Widevine `SW_SECURE_DECODE` at `960×540` AVC was observed (do not generalize across accounts, titles, or hardware). `scripts\Launch_Netflix_HWDRM.ps1` does not guarantee hardware-secure DRM. Real-title PlayReady `SL3000`, `HDCP 2.2`, `1080p`/`4K` streams, and universal service compatibility across Netflix, Prime Video, Hotstar, and Twitch remain unverified and depend on the streaming service, account tier, browser engine, operating system, and display/hardware chain.
@@ -105,11 +105,11 @@ See [SECURITY.md](SECURITY.md) for the complete privacy and WebMessage origin-va
 
 ## Download, Checksums & Build From Source
 
-### Portable Release (`v1.2.2`)
+### Portable Release (`v1.2.3`)
 | Artifact | Size | Verification |
 | :--- | :--- | :--- |
-| `StreamLite-v1.2.2-win-x64.zip` | See `SHA256SUMS.txt` (includes EXE + 3 WebView2 SDK DLLs) | Listed in `SHA256SUMS.txt` alongside release asset |
-| `StreamLite.exe` | **`354.5 KB`** (`363,008 B`) | `F302DA05196C8F4E77D088BF3070CDF402CE1ACA2DD64CEFB4D950304473AC83` & [Security Policy](SECURITY.md) |
+| `StreamLite-v1.2.3-win-x64.zip` | See `SHA256SUMS.txt` (includes EXE + 3 WebView2 SDK DLLs) | Listed in `SHA256SUMS.txt` alongside release asset |
+| `StreamLite.exe` | **`356.0 KB`** (`364,544 B`) | `6293538B7BFCCD5330BE5D549413A971DE6D6883D6EFEBECBBFE36DB7C361DE0` & [Security Policy](SECURITY.md) |
 
 *(Includes [SECURITY.md](SECURITY.md) transparency notes and [CHANGELOG.md](CHANGELOG.md) history.)*
 
@@ -119,7 +119,7 @@ See [SECURITY.md](SECURITY.md) for the complete privacy and WebMessage origin-va
    scoop bucket add raidodex https://github.com/raidodex/scoop-bucket
    scoop install raidodex/streamlite
    ```
-2. **Manual Portable ZIP:** Download `StreamLite-v1.2.2-win-x64.zip` from [GitHub Releases](https://github.com/raidodex/StreamLite/releases) or [getstreamlite.vercel.app](https://getstreamlite.vercel.app), extract to any folder you own, ensure **Microsoft Edge WebView2 Evergreen Runtime** is installed, and launch `StreamLite.exe` (no admin required).
+2. **Manual Portable ZIP:** Download `StreamLite-v1.2.3-win-x64.zip` from [GitHub Releases](https://github.com/raidodex/StreamLite/releases) or [getstreamlite.vercel.app](https://getstreamlite.vercel.app), extract to any folder you own, ensure **Microsoft Edge WebView2 Evergreen Runtime** is installed, and launch `StreamLite.exe` (no admin required).
 3. **Optional `mpv` + `yt-dlp`:**
    ```powershell
    winget install shinchiro.mpv yt-dlp.yt-dlp
@@ -133,7 +133,7 @@ Windows 10/11 includes `.NET Framework 4.x` (`csc.exe`). Run [build_streamlite.p
 # Compile StreamLite.exe
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build_streamlite.ps1
 
-# Compile + package StreamLite-v1.2.2-win-x64.zip + SHA256SUMS.txt
+# Compile + package StreamLite-v1.2.3-win-x64.zip + SHA256SUMS.txt
 powershell -NoProfile -ExecutionPolicy Bypass -File .\package_release.ps1
 ```
 
