@@ -491,6 +491,18 @@ namespace StreamLiteTests
             AssertTrue(treeRes == null && childPid > 0 && childDead,
                 "RunStdoutProcessWithTimeout terminates descendant child process tree on timeout");
 
+            // Regression tests: Mini PiP narrow-bar capsule collapse & Launchpad scrolling
+            AssertTrue(!CinemaBar.ShouldShowServiceCapsule(200, 294, 5, 50, 4),
+                "CinemaBar hides service capsule at 520px Mini PiP width (no overlap with AC/menu buttons)");
+            AssertTrue(!CinemaBar.ShouldShowServiceCapsule(200, 450, 5, 50, 4),
+                "CinemaBar hides service capsule when available span < 258px");
+            AssertTrue(CinemaBar.ShouldShowServiceCapsule(200, 458, 5, 50, 4),
+                "CinemaBar shows service capsule exactly at minimum safe width (258px)");
+            AssertTrue(CinemaBar.ShouldShowServiceCapsule(200, 1020, 5, 50, 4),
+                "CinemaBar shows service capsule at standard desktop width");
+            AssertTrue(StreamLiteForm.BuiltInHomeHtml.Contains("overflow-y:auto") && !StreamLiteForm.BuiltInHomeHtml.Contains("padding:32px;overflow:hidden}"),
+                "BuiltInHomeHtml allows vertical scrolling when custom Launchpad tiles exceed viewport height");
+
             Console.WriteLine(string.Format("=== STREAMLITE UNIT + INTEGRATION TESTS: {0} passed, {1} failed ===", _passed, _failed));
             return _failed == 0 ? 0 : 1;
         }

@@ -1163,6 +1163,12 @@ namespace StreamLite
             catch { }
         }
 
+        internal static bool ShouldShowServiceCapsule(int leftLimit, int rightLimit, int serviceCount, int minTabW, int capPad)
+        {
+            if (serviceCount <= 0) return false;
+            return (rightLimit - leftLimit) >= (serviceCount * minTabW + capPad * 2);
+        }
+
         void UpdateLayoutRects()
         {
             _svcRects.Clear();
@@ -1200,10 +1206,16 @@ namespace StreamLite
             int capX = (Width - capW) / 2;
             int leftLimit = 200;
             int rightLimit = rightX - 6;
+            const int minTabW = 50;
+            if (!ShouldShowServiceCapsule(leftLimit, rightLimit, Services.Length, minTabW, capPad))
+            {
+                _rcCapsule = Rectangle.Empty;
+                return;
+            }
             if (capX < leftLimit) capX = leftLimit;
             if (capX + capW > rightLimit)
             {
-                tabW = Math.Max(46, (rightLimit - leftLimit - capPad * 2) / Services.Length);
+                tabW = Math.Max(minTabW, (rightLimit - leftLimit - capPad * 2) / Services.Length);
                 capW = Services.Length * tabW + capPad * 2;
                 capX = Math.Max(leftLimit, (leftLimit + rightLimit - capW) / 2);
             }
@@ -1229,15 +1241,18 @@ namespace StreamLite
                 g.DrawLine(bev, 0, 0, Width, 0);
 
             // Subtle ambient top-center accent wash reflecting current streaming service (10% alpha max)
-            using (var glowBrush = new LinearGradientBrush(new Rectangle(Math.Max(0, _rcCapsule.X - 60), 0, _rcCapsule.Width + 120, Height), Color.Transparent, Color.Transparent, LinearGradientMode.Horizontal))
+            if (!_rcCapsule.IsEmpty)
             {
-                var cb = new ColorBlend
+                using (var glowBrush = new LinearGradientBrush(new Rectangle(Math.Max(0, _rcCapsule.X - 60), 0, _rcCapsule.Width + 120, Height), Color.Transparent, Color.Transparent, LinearGradientMode.Horizontal))
                 {
-                    Colors = new[] { Color.Transparent, Color.FromArgb(20, svcAccent), Color.Transparent },
-                    Positions = new[] { 0f, 0.5f, 1f }
-                };
-                glowBrush.InterpolationColors = cb;
-                g.FillRectangle(glowBrush, Math.Max(0, _rcCapsule.X - 60), 0, _rcCapsule.Width + 120, Height);
+                    var cb = new ColorBlend
+                    {
+                        Colors = new[] { Color.Transparent, Color.FromArgb(20, svcAccent), Color.Transparent },
+                        Positions = new[] { 0f, 0.5f, 1f }
+                    };
+                    glowBrush.InterpolationColors = cb;
+                    g.FillRectangle(glowBrush, Math.Max(0, _rcCapsule.X - 60), 0, _rcCapsule.Width + 120, Height);
+                }
             }
 
             // Crisp bottom hairline with reactive service glow center
@@ -1280,37 +1295,40 @@ namespace StreamLite
             DrawNavIconBtn(g, _rcHomeBtn, _hover == "homebtn", ActiveService == "Home", "home");
             DrawNavIconBtn(g, _rcRefreshBtn, _hover == "refresh", false, "refresh");
 
-            // Center capsule
-            using (var capP = Gfx.RoundRect(new RectangleF(_rcCapsule.X, _rcCapsule.Y, _rcCapsule.Width, _rcCapsule.Height), 10))
-            using (var capB = new SolidBrush(Theme.Capsule))
-            using (var capPen = new Pen(Theme.Border, 1f))
-            { g.FillPath(capB, capP); g.DrawPath(capPen, capP); }
-
-            foreach (string svc in Services)
+            // Center capsule (hidden at narrow / Mini PiP widths so controls never overlap)
+            if (!_rcCapsule.IsEmpty)
             {
-                Rectangle r = _svcRects[svc];
-                bool active = string.Equals(ActiveService, svc, StringComparison.OrdinalIgnoreCase);
-                bool hov = _hover == "svc:" + svc;
-                Color sa = Theme.ServiceAccent(svc);
-                if (active || hov)
+                using (var capP = Gfx.RoundRect(new RectangleF(_rcCapsule.X, _rcCapsule.Y, _rcCapsule.Width, _rcCapsule.Height), 10))
+                using (var capB = new SolidBrush(Theme.Capsule))
+                using (var capPen = new Pen(Theme.Border, 1f))
+                { g.FillPath(capB, capP); g.DrawPath(capPen, capP); }
+
+                foreach (string svc in Services)
                 {
-                    using (var sp = Gfx.RoundRect(new RectangleF(r.X + 1, r.Y, r.Width - 2, r.Height), 7))
-                    using (var sb = new SolidBrush(active ? Color.FromArgb(34, sa) : Color.FromArgb(24, 32, 46)))
-                        g.FillPath(sb, sp);
+                    Rectangle r = _svcRects[svc];
+                    bool active = string.Equals(ActiveService, svc, StringComparison.OrdinalIgnoreCase);
+                    bool hov = _hover == "svc:" + svc;
+                    Color sa = Theme.ServiceAccent(svc);
+                    if (active || hov)
+                    {
+                        using (var sp = Gfx.RoundRect(new RectangleF(r.X + 1, r.Y, r.Width - 2, r.Height), 7))
+                        using (var sb = new SolidBrush(active ? Color.FromArgb(34, sa) : Color.FromArgb(24, 32, 46)))
+                            g.FillPath(sb, sp);
+                        if (active)
+                        {
+                            using (var sp2 = Gfx.RoundRect(new RectangleF(r.X + 1, r.Y, r.Width - 2, r.Height), 7))
+                            using (var bp = new Pen(Color.FromArgb(85, sa), 1f))
+                                g.DrawPath(bp, sp2);
+                        }
+                    }
                     if (active)
                     {
-                        using (var sp2 = Gfx.RoundRect(new RectangleF(r.X + 1, r.Y, r.Width - 2, r.Height), 7))
-                        using (var bp = new Pen(Color.FromArgb(85, sa), 1f))
-                            g.DrawPath(bp, sp2);
+                        using (var u = new Pen(sa, 2f))
+                            g.DrawLine(u, r.X + 20, r.Bottom - 1.5f, r.Right - 20, r.Bottom - 1.5f);
                     }
+                    Color tc = active ? Theme.Text : (hov ? Color.FromArgb(220, 229, 240) : Theme.Muted);
+                    TextRenderer.DrawText(g, svc, _fTab, r, tc, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
                 }
-                if (active)
-                {
-                    using (var u = new Pen(sa, 2f))
-                        g.DrawLine(u, r.X + 20, r.Bottom - 1.5f, r.Right - 20, r.Bottom - 1.5f);
-                }
-                Color tc = active ? Theme.Text : (hov ? Color.FromArgb(220, 229, 240) : Theme.Muted);
-                TextRenderer.DrawText(g, svc, _fTab, r, tc, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
             }
 
             // Right: Optional 1-click '▶ mpv' pill on YouTube / Twitch
@@ -2195,12 +2213,16 @@ namespace StreamLite
   };
 })();";
 
-        const string BuiltInHomeHtml = @"<!DOCTYPE html>
+        internal const string BuiltInHomeHtml = @"<!DOCTYPE html>
 <html lang='en'><head><meta charset='utf-8'><title>StreamLite</title>
 <style>
   :root{color-scheme:dark;--bg:#090c11;--card:#111620;--line:#222d40;--ink:#f2f6fb;--sub:#94a3b8}
   *{box-sizing:border-box;margin:0;padding:0}
-  body{min-height:100vh;background:radial-gradient(ellipse 80% 55% at 50% 18%,rgba(56,189,248,.10),transparent 65%),radial-gradient(ellipse 55% 45% at 80% 78%,rgba(52,211,153,.07),transparent 60%),var(--bg);color:var(--ink);font-family:'Segoe UI',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:32px;overflow:hidden}
+  body{min-height:100vh;background:radial-gradient(ellipse 80% 55% at 50% 18%,rgba(56,189,248,.10),transparent 65%),radial-gradient(ellipse 55% 45% at 80% 78%,rgba(52,211,153,.07),transparent 60%),var(--bg);color:var(--ink);font-family:'Segoe UI',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:32px;overflow-x:hidden;overflow-y:auto}
+  body::-webkit-scrollbar{width:8px}
+  body::-webkit-scrollbar-track{background:transparent}
+  body::-webkit-scrollbar-thumb{background:#222d40;border-radius:99px}
+  body::-webkit-scrollbar-thumb:hover{background:#334155}
   .shell{width:100%;max-width:980px}
   .eyebrow{display:inline-flex;align-items:center;gap:8px;font:600 11px 'Segoe UI',sans-serif;letter-spacing:.14em;color:#34d399;text-transform:uppercase;padding:5px 12px;border:1px solid rgba(52,211,153,.28);border-radius:99px;background:rgba(52,211,153,.08);margin-bottom:18px}
   .dot{width:7px;height:7px;border-radius:50%;background:#34d399}
@@ -2233,8 +2255,9 @@ namespace StreamLite
   </div>
   <div class='foot'>
     <span><b>···</b> Controls &amp; 60 Hz toggle</span>
-    <span><b>F10</b> Mini PiP</span>
+    <span><b>F10</b> Mini PiP (Esc exits)</span>
     <span><b>F11</b> Fullscreen</span>
+    <span><b>F5</b> Reload</span>
     <span><b>Ctrl+L</b> Open URL</span>
     <span><b>Ctrl+M</b> Mute</span>
   </div>
