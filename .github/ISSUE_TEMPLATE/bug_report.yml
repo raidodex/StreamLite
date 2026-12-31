@@ -1,0 +1,99 @@
+name: Bug Report
+description: Report a bug, crash, playback issue, docking glitch, or usability problem in StreamLite.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a StreamLite issue.
+        **Privacy notice:** Do **not** share passwords, account credentials, cookies, private streaming URLs, or sensitive personal information in public issues or screenshots. Redact usernames or private URLs before attaching logs.
+
+        For security vulnerabilities, use [GitHub Security Advisories](https://github.com/raidodex/StreamLite/security/advisories/new) instead of a public issue.
+
+  - type: dropdown
+    id: channel
+    attributes:
+      label: Installation channel
+      description: How did you install StreamLite?
+      options:
+        - Microsoft Store (9PLT2DMBKMH5)
+        - Portable ZIP (GitHub Releases)
+        - Scoop (raidodex/streamlite)
+        - Built from source
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: StreamLite version
+      description: Version shown on GitHub Releases, Store listing, or File Properties (e.g. v1.2.3).
+      placeholder: v1.2.3
+    validations:
+      required: true
+
+  - type: input
+    id: windows_version
+    attributes:
+      label: Windows version
+      description: Run `winver` to check (e.g. Windows 11 24H2 Build 26100, x64).
+      placeholder: Windows 11 x64 (Build ...)
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: What did you expect StreamLite to do?
+      placeholder: Describe what should have happened.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: What happened instead? Mention which mode was active (WebView2, Docked Edge, optional mpv, or Mini PiP).
+      placeholder: Describe what actually happened, including any error messages.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction steps
+      description: Exact steps so someone else can reproduce the issue.
+      placeholder: |
+        1. Open StreamLite and go to...
+        2. Click / press...
+        3. Observe...
+    validations:
+      required: true
+
+  - type: input
+    id: hardware_context
+    attributes:
+      label: Optional hardware / runtime context
+      description: Helpful for GPU, battery, or DRM reports (CPU, iGPU/dGPU, WebView2 version, AC vs battery).
+      placeholder: e.g. Ryzen 7 / RTX 4050, on battery, WebView2 159.x
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Optional redacted logs or DRM Lab output
+      description: Paste any error text or output from `--verify` / `--verify-dock` / DRM Lab (redact personal paths, usernames, or private URLs).
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Optional screenshots
+      description: Drag and drop screenshots here if helpful. Crop or blur any signed-in accounts, emails, or private browser content.
+    validations:
+      required: false

@@ -1,0 +1,45 @@
+name: Feature Request
+description: Suggest a practical improvement or workflow enhancement for StreamLite.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        StreamLite aims to stay small, focused, and honest about privacy and runtime overhead.
+        **Privacy notice:** Do **not** include passwords, account credentials, private streaming URLs, or personal data.
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: What do you want to accomplish?
+      description: Describe the real task or problem you're trying to solve while watching streams on Windows.
+      placeholder: I want to...
+    validations:
+      required: true
+
+  - type: textarea
+    id: gap
+    attributes:
+      label: Why doesn't StreamLite currently meet that need?
+      description: What gets in the way today? Which channel are you using (Microsoft Store vs portable)?
+      placeholder: Today I have to...
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: How do you expect the feature to behave?
+      description: Describe the ideal workflow, toggle, shortcut, or UI behavior (and any trade-offs to watch out for).
+      placeholder: Ideally, when I...
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Optional context or screenshots
+      description: Any additional context, examples, or redacted screenshots.
+    validations:
+      required: false

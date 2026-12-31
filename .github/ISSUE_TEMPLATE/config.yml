@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Compatibility, Security & Troubleshooting Docs
+    url: https://getstreamlite.vercel.app/compatibility
+    about: Check WebView2 requirements, DRM/resolution limits, SponsorBlock controls, and Store vs portable differences.
+  - name: Privacy Policy
+    url: https://getstreamlite.vercel.app/privacy
+    about: Read exact outbound network requests, local storage locations, and opt-out controls.
+  - name: Report a Security Vulnerability (Private)
+    url: https://github.com/raidodex/StreamLite/security/advisories/new
+    about: Please disclose security issues privately instead of opening a public issue.
