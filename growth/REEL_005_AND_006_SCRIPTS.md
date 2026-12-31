@@ -1,6 +1,10 @@
-# StreamLite Instagram Reels — Reel 005 & Reel 006 (Drafts Awaiting Approval)
+# StreamLite Instagram Reels — Reel 005 & Reel 006 (ON HOLD — Parked)
 
-**Status:** Prepared awaiting approval (NOT recorded, NOT published).
+**Status:** **ON HOLD / PARKED.** Per founder direction (*no reels* for the initial public launch), the active pilot campaign uses non-reel formats documented in [NON_REEL_LAUNCH_PACK.md](NON_REEL_LAUNCH_PACK.md). These scripts are preserved and updated to `v1.2.4` portable / `v1.2.3` Store wording only in case you decide to record video later (NOT recorded, NOT published).
+
+**Release Links (Updated `2027-01-01`):**
+- Portable ZIP / Scoop (**`v1.2.4`**, latest, unsigned): https://github.com/raidodex/StreamLite/releases/tag/v1.2.4
+- Microsoft Store (**`v1.2.3`**, `v1.2.4` pending certification): https://apps.microsoft.com/detail/9PLT2DMBKMH5
 
 ## Reel Numbering Note (From Repo Audit)
 Inspection of the local Raido Dex workspace showed:
@@ -73,7 +77,8 @@ StreamLite gives your streaming sites their own clean Windows window — always 
 Not a streaming service (no subscriptions or content). Just a free, open-source Windows shell built by Raido Dex for the sites you already use.
 
 Requires Microsoft Edge WebView2 Evergreen Runtime on Windows 10/11.
-Free on Microsoft Store (search "StreamLite") or source on GitHub: github.com/raidodex/StreamLite
+Portable v1.2.4 (latest, unsigned): github.com/raidodex/StreamLite/releases/tag/v1.2.4
+Microsoft Store (currently v1.2.3, v1.2.4 pending review): apps.microsoft.com/detail/9PLT2DMBKMH5
 
 #windows11 #windows10 #windowstips #opensource #indiedev #productivity #desksetup #techtools #raidodex #streamlite
 ```
@@ -110,7 +115,7 @@ Free on Microsoft Store (search "StreamLite") or source on GitHub: github.com/ra
 | 25.0–30.0 s | Clean end card with genuine `launchpad-custom.png` + Store link | `StreamLite · Free on Microsoft Store · MIT Open Source` | Hold 3–4 s |
 
 ### Screen Recording Instructions
-1. **Build note:** Record Mini PiP on a build containing the narrow-bar overlap fix (`main` after this sprint), OR note accurately if recording `v1.2.3` from the Microsoft Store before the next release so the video matches what viewers actually install!
+1. **Build note:** Portable **`v1.2.4`** already includes the responsive `400–520 px` Mini PiP topbar fix and Launchpad scrolling. However, **hold recording the "always-on-top over Notepad" beat until the confirmed `WS_EX_TOPMOST` Z-order bug** ([MINI_PIP_TOPMOST_INVESTIGATION.md](MINI_PIP_TOPMOST_INVESTIGATION.md)) **is fixed in a future `v1.2.5` release!** Microsoft Store still distributes `v1.2.3` pending certification.
 2. Never show a signed-in Netflix/Prime/YouTube account. Use Blender's `Big Buck Bunny` (`youtube.com/watch?v=aqz-KE-bpKQ`) signed out and signed-out `tv.apple.com` or `primevideo.com` for the Docked Edge shot.
 3. Place a harmless dark VS Code or Notepad window on the desktop behind StreamLite when showing `F10` Mini PiP so "always on top" reads instantly.
 4. Click the StreamLite title bar or `Controls → PiP` if WebView2 swallows `F10` during capture (note honestly in the pinned comment!).
@@ -140,8 +145,8 @@ Free on Microsoft Store (search "StreamLite") or source on GitHub: github.com/ra
 Plus toggleable SponsorBlock (enabled by default, turn off anytime in Controls), Auto 60 Hz on battery, and optional mpv handoff if you install mpv yourself.
 
 Note: Requires Microsoft Edge WebView2 Evergreen Runtime. Not a streaming service.
-Microsoft Store: search "StreamLite" (9PLT2DMBKMH5)
-GitHub: github.com/raidodex/StreamLite
+Portable v1.2.4 (latest, unsigned): github.com/raidodex/StreamLite/releases/tag/v1.2.4
+Microsoft Store (currently v1.2.3, v1.2.4 pending review): search "StreamLite" (9PLT2DMBKMH5)
 
 #windowstips #windows11 #opensource #mpv #webview2 #indiedev #desksetup #laptop #software #raidodex
 ```

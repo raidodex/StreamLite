@@ -18,7 +18,7 @@ I didn't want to write another Chromium fork. I just wanted a separate, clean Wi
 
 That turned into **[StreamLite](https://github.com/raidodex/StreamLite)** — a free, MIT-licensed Windows app written in a single C# source file (`StreamLite.cs`), compiled directly with the `.NET Framework 4.x` `csc.exe` compiler that already ships with Windows.
 
-It's now published on the **Microsoft Store** as well as **GitHub Releases** and **Scoop**. Along the way, I ran into more Windows edge cases and honesty lessons than I expected. Here's what actually mattered.
+It's published on **GitHub Releases** & **Scoop** (`v1.2.4` portable) as well as the **Microsoft Store** (currently `v1.2.3` pending `v1.2.4` certification). Along the way, I ran into more Windows edge cases and honesty lessons than I expected. Here's what actually mattered.
 
 ![StreamLite Custom Launchpad with built-in and pinned streaming tiles](https://getstreamlite.vercel.app/assets/shots/launchpad-custom.png)
 
@@ -28,7 +28,7 @@ It's now published on the **Microsoft Store** as well as **GitHub Releases** and
 
 There's no Electron runtime bundled inside the app, no Visual Studio `.sln`, and no custom installer wizard. StreamLite compiles from `StreamLite.cs` plus three Microsoft-signed, hash-pinned `Microsoft.Web.WebView2 1.0.3240.44` SDK DLLs via one PowerShell script (`build_streamlite.ps1`).
 
-On disk, the `v1.2.3` portable executable is `356.0 KB` (`364,544` bytes). That number is fun to look at, and it's also the easiest claim to make *misleadingly* — because StreamLite relies on the system **Microsoft Edge WebView2 Evergreen Runtime**, which is a full multi-process Chromium engine. The app's EXE size is **not** total installed disk size or memory use. The real practical win is leaving your everyday browsing session and extensions closed, and starting clean on a Launchpad every time.
+On disk, the `v1.2.4` portable executable is `360.0 KB` (`368,640` bytes). That number is fun to look at, and it's also the easiest claim to make *misleadingly* — because StreamLite relies on the system **Microsoft Edge WebView2 Evergreen Runtime**, which is a full multi-process Chromium engine. The app's EXE size is **not** total installed disk size or memory use. The real practical win is leaving your everyday browsing session and extensions closed, and starting clean on a Launchpad every time.
 
 ---
 
@@ -49,7 +49,7 @@ Using **`GWL_HWNDPARENT`** (window ownership) plus **`SetWinEventHook`** (`EVENT
 Adding custom Launchpad tiles (`+ Add Stream`) and optional `mpv` / `yt-dlp` handoff sounded simple until I audited what happens with untrusted input:
 
 - **WebMessage origin validation:** My first version checked `raw.Contains(...)` on messages from WebView2. That's fragile. I replaced it with exact URI normalization (`IsExactTrustedUri` checking scheme, IDN host, effective port, exact path `/home.html`, no credentials, no query/fragment) and strict JSON object parsing before allowing `addSite` or `removeSite` mutations to `launchpad.ini`.
-- **Win32 `CommandLineToArgvW` quoting & subprocess hangs:** Launching `yt-dlp` and `mpv` meant doubling trailing backslashes before closing quotes, adding `--` end-of-options delimiters, validating resolved stream URLs strictly, and catching a classic .NET bug: calling `StandardOutput.ReadToEnd()` *before* `WaitForExit(14000)` can deadlock permanently on a full stderr pipe. Draining both streams asynchronously and killing hung descendant trees via `taskkill.exe /T /F /PID` fixed it — and now `tests/StreamLiteTests.cs` tests it with real subprocesses and an `ArgSpy.exe` harness (`216` passing assertions on `main`).
+- **Win32 `CommandLineToArgvW` quoting & subprocess hangs:** Launching `yt-dlp` and `mpv` meant doubling trailing backslashes before closing quotes, adding `--` end-of-options delimiters, validating resolved stream URLs strictly, and catching a classic .NET bug: calling `StandardOutput.ReadToEnd()` *before* `WaitForExit(14000)` can deadlock permanently on a full stderr pipe. Draining both streams asynchronously and killing hung descendant trees via `taskkill.exe /T /F /PID` fixed it — and now `tests/StreamLiteTests.cs` tests it with real subprocesses and an `ArgSpy.exe` harness (`238` portable / `263` `STORE_BUILD` passing assertions).
 
 ---
 
@@ -71,7 +71,7 @@ Early documentation leaned too hard into hardware jargon ("PlayReady SL3000", "D
 - Windows PnP `D3` status (`DEVPKEY_Device_PowerData`) doesn't distinguish `D3hot` from `D3cold` or prove `0 W` power draw.
 - SponsorBlock (`sponsor.ajay.app`) sends a 4-hex SHA-256 prefix bucket over HTTPS, which is enabled by default on YouTube — so users deserve an honest disclosure and a one-click off switch right in the Controls menu.
 
-I also learned during this growth sprint that testing a real 6-tile Launchpad and pressing `F10` for Mini PiP catches obvious UX bugs unit tests miss: the `520 px` Mini PiP bar overlapped the service tabs (`YouTube/Netflix/Prime/Hotstar/Twitch`) right on top of the `AC` and `···` buttons, and `overflow:hidden` clipped the Launchpad once you pinned more than five custom sites. Both are now fixed on `main` (pending the next release).
+Testing a real 6-tile Launchpad and pressing `F10` for Mini PiP also caught obvious UX bugs unit tests miss: the `520 px` Mini PiP bar overlapped the service tabs (`YouTube/Netflix/Prime/Hotstar/Twitch`) right on top of the `AC` and `···` buttons, and `overflow:hidden` clipped the Launchpad once you pinned more than five custom sites. Both shipped in portable `v1.2.4` (responsive down to `400 px`). And during pre-pilot Windows 11 desktop testing, we caught a third real issue: direct `SetWindowPos(HWND_TOPMOST)` silently returned `TRUE` without setting `WS_EX_TOPMOST`, letting Notepad rise over Mini PiP (cycling `HWND_NOTOPMOST → HWND_TOPMOST` fixes it; queued for `v1.2.5`).
 
 ---
 
@@ -79,8 +79,9 @@ I also learned during this growth sprint that testing a real 6-tile Launchpad an
 
 If you watch YouTube, Twitch, Plex, Jellyfin, or protected streams on Windows 10/11, I'd genuinely appreciate trying it and telling me where it falls short:
 
-- **Microsoft Store:** [StreamLite on Microsoft Store](https://apps.microsoft.com/detail/9PLT2DMBKMH5) (free)
-- **Source & Portable (`v1.2.3`):** [github.com/raidodex/StreamLite](https://github.com/raidodex/StreamLite)
+- **Portable `v1.2.4` (latest, unsigned ZIP / Scoop):** [v1.2.4 Release on GitHub](https://github.com/raidodex/StreamLite/releases/tag/v1.2.4)
+- **Microsoft Store (currently `v1.2.3`, `v1.2.4` pending review):** [StreamLite on Microsoft Store](https://apps.microsoft.com/detail/9PLT2DMBKMH5) (free)
+- **5-Minute Tester Guide:** [TESTER_QUICKSTART.md](https://github.com/raidodex/StreamLite/blob/main/growth/TESTER_QUICKSTART.md)
 - **Website & Compatibility/Privacy Docs:** [getstreamlite.vercel.app](https://getstreamlite.vercel.app)
 
 If something breaks, opening an issue with the **Store vs portable** dropdown helps a lot. And if there's a keyboard shortcut, custom tile workflow, or compatibility quirk you care about, tell me in the comments.
