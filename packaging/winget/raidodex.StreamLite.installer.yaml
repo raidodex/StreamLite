@@ -11,6 +11,6 @@ ReleaseDate: 2027-01-01
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/raidodex/StreamLite/releases/download/v1.2.4/StreamLite-v1.2.4-win-x64.zip
-    InstallerSha256: 7A5515C2CFBFAC7A4A6B1215A7F2F595953C4CF1929B10D4C6C05595EBF418BB
+    InstallerSha256: 9729911B86D22F0B94A49D2A7DC3B8F2C3DD6B82BBE29F8F89B069069E498555
 ManifestType: installer
 ManifestVersion: 1.10.0

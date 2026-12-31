@@ -79,7 +79,7 @@ When you want to watch one video on a Windows laptop, opening your everyday brow
 StreamLite gives your streaming websites a separate, focused window:
 - **Start clean every time:** You always land on your Launchpad, never yesterday's work session.
 - **One active engine at a time:** WebView2 handles YouTube, Twitch, and custom sites; supported DRM hosts (`Netflix`, `Prime Video`, `Hotstar`, `Apple TV+`, `JioCinema`, `Disney+`) open in an isolated `msedge.exe --app=` window docked under StreamLite's `44 px` bar while WebView2 is disposed.
-- **Honest about overhead:** StreamLite's portable `v1.2.4` executable itself is `359.5 KB` (`368,128` bytes; ZIP includes three WebView2 SDK DLLs — see `SHA256SUMS.txt` for exact archive size/hash), **but that is not total installed size or RAM usage.** WebView2 Evergreen Runtime and browser profiles run as multi-process Chromium engines alongside the app. The benefit is avoiding your full browsing session and extensions, plus optional handoff to `mpv`.
+- **Honest about overhead:** StreamLite's portable `v1.2.4` executable itself is `360.0 KB` (`368,640` bytes; ZIP includes three WebView2 SDK DLLs — see `SHA256SUMS.txt` for exact archive size/hash), **but that is not total installed size or RAM usage.** WebView2 Evergreen Runtime and browser profiles run as multi-process Chromium engines alongside the app. The benefit is avoiding your full browsing session and extensions, plus optional handoff to `mpv`.
 
 ---
 
@@ -215,7 +215,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). StreamLite stays single-file (`StreamLit
 | Artifact | Size | SHA-256 |
 | :--- | :--- | :--- |
 | `StreamLite-v1.2.4-win-x64.zip` | See `SHA256SUMS.txt` alongside release asset | Listed in `SHA256SUMS.txt` |
-| `StreamLite.exe` | `368,128` bytes (`359.5 KB`) | `224BA42CEC661E28A59CCCDD5264F58CFB0F162EBD4D710ED2B62C12CDCD2E3C` |
+| `StreamLite.exe` | `368,640` bytes (`360.0 KB`) | `8B4C4B176731F0C7977D717CD4EC9A19CDD6732827E621F7139E1A37734B02F9` |
 
 ### Build From Source and Self-Verification
 

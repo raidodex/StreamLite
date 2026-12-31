@@ -14,7 +14,7 @@ LicenseUrl: https://github.com/raidodex/StreamLite/blob/main/LICENSE
 Copyright: Copyright (c) 2026 StreamLite Contributors
 ShortDescription: Lightweight single-engine WebView2, mpv, and docked-Edge streaming shell for Windows 10/11.
 Description: >-
-  StreamLite is an open-source Windows 10/11 streaming shell (359.5 KB EXE with WebView2 1.0.3240.44
+  StreamLite is an open-source Windows 10/11 streaming shell (360.0 KB EXE with WebView2 1.0.3240.44
   SDK DLLs requiring WebView2 Evergreen Runtime) that runs one playback engine at a time and pins WebView2
   rendering to your integrated GPU via DXGI Adapter LUID. Watch YouTube and Twitch in heuristic ad-pruned
   WebView2 or hand off playback at your timestamp to optional native mpv (d3d11va), while DRM-protected

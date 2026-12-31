@@ -1148,6 +1148,8 @@ namespace StreamLite
         readonly ToolTip _tt = new ToolTip { InitialDelay = 220, ReshowDelay = 120 };
         readonly Bitmap _prismBmp;
         string _lastTt = "";
+        bool _showBrandText = true;
+        bool _compactMpv = false;
 
         public CinemaBar()
         {
@@ -1172,9 +1174,6 @@ namespace StreamLite
         void UpdateLayoutRects()
         {
             _svcRects.Clear();
-            _rcHome = new Rectangle(10, 8, 114, 28);
-            _rcHomeBtn = new Rectangle(128, 7, 30, 30);
-            _rcRefreshBtn = new Rectangle(162, 7, 30, 30);
             int rightX = Width - 6;
 
             _rcClose = new Rectangle(rightX - 36, 7, 32, 30); rightX -= 38;
@@ -1190,21 +1189,48 @@ namespace StreamLite
             Size pSz = TextRenderer.MeasureText(PowerText, _fPower);
             int pW = Math.Max(60, pSz.Width + 24);
             _rcPower = new Rectangle(rightX - pW, 8, pW, 28);
-            rightX = _rcPower.Left - 8;
+            int rightAfterPower = _rcPower.Left - 8;
 
-            if (ShowMpvPill || MpvBusy)
+            bool hasMpv = (ShowMpvPill || MpvBusy);
+            int fullMpvW = hasMpv ? (MpvBusy ? 82 : 62) : 0;
+            const int fullLeftEnd = 192;
+            const int compactLeftEnd = 108;
+            const int minGap = 8;
+
+            int fullNeed = fullLeftEnd + minGap + (hasMpv ? fullMpvW + 8 : 0);
+            _showBrandText = rightAfterPower >= fullNeed;
+            if (_showBrandText)
             {
-                int mW = MpvBusy ? 82 : 62;
-                _rcMpv = new Rectangle(rightX - mW, 8, mW, 28);
+                _rcHome = new Rectangle(10, 8, 114, 28);
+                _rcHomeBtn = new Rectangle(128, 7, 30, 30);
+                _rcRefreshBtn = new Rectangle(162, 7, 30, 30);
+                _compactMpv = false;
+            }
+            else
+            {
+                _rcHome = new Rectangle(10, 7, 30, 30);
+                _rcHomeBtn = new Rectangle(44, 7, 30, 30);
+                _rcRefreshBtn = new Rectangle(78, 7, 30, 30);
+                _compactMpv = hasMpv && (rightAfterPower < compactLeftEnd + minGap + fullMpvW + 8);
+            }
+
+            if (hasMpv)
+            {
+                int mW = _compactMpv ? 34 : fullMpvW;
+                _rcMpv = new Rectangle(rightAfterPower - mW, 8, mW, 28);
                 rightX = _rcMpv.Left - 8;
             }
-            else _rcMpv = Rectangle.Empty;
+            else
+            {
+                _rcMpv = Rectangle.Empty;
+                rightX = rightAfterPower;
+            }
 
             int tabW = 74;
             int capPad = 4;
             int capW = Services.Length * tabW + capPad * 2;
             int capX = (Width - capW) / 2;
-            int leftLimit = 200;
+            int leftLimit = (_showBrandText ? fullLeftEnd : compactLeftEnd) + 8;
             int rightLimit = rightX - 6;
             const int minTabW = 50;
             if (!ShouldShowServiceCapsule(leftLimit, rightLimit, Services.Length, minTabW, capPad))
@@ -1267,30 +1293,35 @@ namespace StreamLite
                 using (var p = new Pen(lineBrush, 1.5f)) g.DrawLine(p, 0, Height - 1, Width, Height - 1);
             }
 
-            // Left: clickable Brand / Launchpad button (embedded 64px crystal prism icon!)
+            // Left: clickable Brand / Launchpad button (embedded 64px crystal prism icon; collapses wordmark below ~490px)
             if (_hover == "home")
             {
                 using (var hp = Gfx.RoundRect(new RectangleF(_rcHome.X, _rcHome.Y, _rcHome.Width, _rcHome.Height), 7))
                 using (var hb = new SolidBrush(Theme.Surface))
                     g.FillPath(hb, hp);
             }
+            int ix = _showBrandText ? 13 : (_rcHome.X + (_rcHome.Width - 24) / 2);
+            int iy = _showBrandText ? 10 : (_rcHome.Y + (_rcHome.Height - 24) / 2);
             if (_prismBmp != null)
             {
                 var prevMode = g.InterpolationMode;
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.DrawImage(_prismBmp, new Rectangle(13, 10, 24, 24));
+                g.DrawImage(_prismBmp, new Rectangle(ix, iy, 24, 24));
                 g.InterpolationMode = prevMode;
             }
             else
             {
-                using (var gp = Gfx.RoundRect(new RectangleF(15, 12, 20, 20), 6))
-                using (var br = new LinearGradientBrush(new Rectangle(15, 12, 20, 20), Theme.Accent, Theme.Mint, 45f))
+                using (var gp = Gfx.RoundRect(new RectangleF(ix + 2, iy + 2, 20, 20), 6))
+                using (var br = new LinearGradientBrush(new Rectangle(ix + 2, iy + 2, 20, 20), Theme.Accent, Theme.Mint, 45f))
                     g.FillPath(br, gp);
                 using (var bPlay = new SolidBrush(Color.FromArgb(9, 13, 20)))
-                    g.FillPolygon(bPlay, new[] { new PointF(22.2f, 17.2f), new PointF(22.2f, 26.8f), new PointF(29.4f, 22.0f) });
+                    g.FillPolygon(bPlay, new[] { new PointF(ix + 9.2f, iy + 7.2f), new PointF(ix + 9.2f, iy + 16.8f), new PointF(ix + 16.4f, iy + 12.0f) });
             }
-            using (var bTxt = new SolidBrush(Theme.Text))
-                g.DrawString("StreamLite", _fBrand, bTxt, 43, 12);
+            if (_showBrandText)
+            {
+                using (var bTxt = new SolidBrush(Theme.Text))
+                    g.DrawString("StreamLite", _fBrand, bTxt, 43, 12);
+            }
 
             DrawNavIconBtn(g, _rcHomeBtn, _hover == "homebtn", ActiveService == "Home", "home");
             DrawNavIconBtn(g, _rcRefreshBtn, _hover == "refresh", false, "refresh");
@@ -1339,7 +1370,8 @@ namespace StreamLite
                 using (var mb = new SolidBrush(_hover == "mpv" || MpvBusy ? Color.FromArgb(46, mc) : Color.FromArgb(24, mc)))
                 using (var mPen = new Pen(Color.FromArgb(_hover == "mpv" || MpvBusy ? 190 : 110, mc), 1f))
                 { g.FillPath(mb, mp); g.DrawPath(mPen, mp); }
-                TextRenderer.DrawText(g, MpvBusy ? "▶ loading" : "▶ mpv", _fPower, _rcMpv, mc, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                string mpvLabel = _compactMpv ? (MpvBusy ? "…" : "▶") : (MpvBusy ? "▶ loading" : "▶ mpv");
+                TextRenderer.DrawText(g, mpvLabel, _fPower, _rcMpv, mc, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
             }
 
             // Right: Calm power status pill

@@ -503,11 +503,12 @@ namespace StreamLiteTests
             AssertTrue(!CinemaBar.ShouldShowServiceCapsule(200, 440, 5, 50, 4),
                 "CinemaBar hides service capsule at 240px span");
 
-            // Real CinemaBar.UpdateLayoutRects() geometry verification across narrow widths (520, 300, 258, 257, 240)
+            // Real CinemaBar.UpdateLayoutRects() full responsive matrix across 400-520px (with & without mpv, AC/wattage/busy)
             using (var bar = new CinemaBar())
             {
                 var miLayout = typeof(CinemaBar).GetMethod("UpdateLayoutRects", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                 var fiCap = typeof(CinemaBar).GetField("_rcCapsule", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var fiBrand = typeof(CinemaBar).GetField("_rcHome", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                 var fiHome = typeof(CinemaBar).GetField("_rcHomeBtn", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                 var fiRef = typeof(CinemaBar).GetField("_rcRefreshBtn", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                 var fiMpv = typeof(CinemaBar).GetField("_rcMpv", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
@@ -516,46 +517,76 @@ namespace StreamLiteTests
                 var fiMin = typeof(CinemaBar).GetField("_rcMin", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                 var fiMax = typeof(CinemaBar).GetField("_rcMax", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                 var fiClose = typeof(CinemaBar).GetField("_rcClose", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var fiShowBrand = typeof(CinemaBar).GetField("_showBrandText", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var fiCompactMpv = typeof(CinemaBar).GetField("_compactMpv", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
 
-                foreach (int w in new[] { 520, 300, 258, 257, 240 })
+                foreach (int w in new[] { 400, 420, 440, 460, 480, 520 })
                 {
-                    bar.Width = w;
-                    bar.PowerText = "AC";
-                    bar.ShowMpvPill = false;
-                    miLayout.Invoke(bar, null);
-                    var rcCap = (System.Drawing.Rectangle)fiCap.GetValue(bar);
-                    AssertTrue(rcCap.IsEmpty, "CinemaBar collapses service capsule at bar width " + w + "px");
-                }
+                    foreach (bool withMpv in new[] { false, true })
+                    {
+                        bar.Width = w;
+                        bar.Height = 44;
+                        bar.PowerText = "AC";
+                        bar.ShowMpvPill = withMpv;
+                        bar.MpvBusy = false;
+                        miLayout.Invoke(bar, null);
 
-                // Detailed overlap & visibility verification at actual Mini PiP width (520px), both AC and battery + mpv pill
-                foreach (bool withMpv in new[] { false, true })
-                {
-                    bar.Width = 520;
-                    bar.PowerText = withMpv ? "AC" : "8.4 W";
-                    bar.ShowMpvPill = withMpv;
-                    miLayout.Invoke(bar, null);
-                    var rects = new List<KeyValuePair<string, System.Drawing.Rectangle>>
-                    {
-                        new KeyValuePair<string, System.Drawing.Rectangle>("homeBtn", (System.Drawing.Rectangle)fiHome.GetValue(bar)),
-                        new KeyValuePair<string, System.Drawing.Rectangle>("refresh", (System.Drawing.Rectangle)fiRef.GetValue(bar)),
-                        new KeyValuePair<string, System.Drawing.Rectangle>("power", (System.Drawing.Rectangle)fiPwr.GetValue(bar)),
-                        new KeyValuePair<string, System.Drawing.Rectangle>("menu", (System.Drawing.Rectangle)fiMenu.GetValue(bar)),
-                        new KeyValuePair<string, System.Drawing.Rectangle>("min", (System.Drawing.Rectangle)fiMin.GetValue(bar)),
-                        new KeyValuePair<string, System.Drawing.Rectangle>("max", (System.Drawing.Rectangle)fiMax.GetValue(bar)),
-                        new KeyValuePair<string, System.Drawing.Rectangle>("close", (System.Drawing.Rectangle)fiClose.GetValue(bar))
-                    };
-                    if (withMpv) rects.Add(new KeyValuePair<string, System.Drawing.Rectangle>("mpv", (System.Drawing.Rectangle)fiMpv.GetValue(bar)));
-                    bool allInBounds = true, noOverlap = true;
-                    for (int a = 0; a < rects.Count; a++)
-                    {
-                        var ra = rects[a].Value;
-                        if (ra.IsEmpty || ra.Left < 0 || ra.Right > 520) allInBounds = false;
-                        for (int b = a + 1; b < rects.Count; b++)
-                            if (ra.IntersectsWith(rects[b].Value)) noOverlap = false;
+                        var rcCap = (System.Drawing.Rectangle)fiCap.GetValue(bar);
+                        var rects = new List<KeyValuePair<string, System.Drawing.Rectangle>>
+                        {
+                            new KeyValuePair<string, System.Drawing.Rectangle>("brand", (System.Drawing.Rectangle)fiBrand.GetValue(bar)),
+                            new KeyValuePair<string, System.Drawing.Rectangle>("homeBtn", (System.Drawing.Rectangle)fiHome.GetValue(bar)),
+                            new KeyValuePair<string, System.Drawing.Rectangle>("refresh", (System.Drawing.Rectangle)fiRef.GetValue(bar)),
+                            new KeyValuePair<string, System.Drawing.Rectangle>("power", (System.Drawing.Rectangle)fiPwr.GetValue(bar)),
+                            new KeyValuePair<string, System.Drawing.Rectangle>("menu", (System.Drawing.Rectangle)fiMenu.GetValue(bar)),
+                            new KeyValuePair<string, System.Drawing.Rectangle>("min", (System.Drawing.Rectangle)fiMin.GetValue(bar)),
+                            new KeyValuePair<string, System.Drawing.Rectangle>("max", (System.Drawing.Rectangle)fiMax.GetValue(bar)),
+                            new KeyValuePair<string, System.Drawing.Rectangle>("close", (System.Drawing.Rectangle)fiClose.GetValue(bar))
+                        };
+                        if (withMpv) rects.Add(new KeyValuePair<string, System.Drawing.Rectangle>("mpv", (System.Drawing.Rectangle)fiMpv.GetValue(bar)));
+
+                        bool allInBounds = true, noOverlap = true;
+                        for (int a = 0; a < rects.Count; a++)
+                        {
+                            var ra = rects[a].Value;
+                            if (ra.IsEmpty || ra.Left < 0 || ra.Top < 0 || ra.Right > w || ra.Bottom > 44) allInBounds = false;
+                            for (int b = a + 1; b < rects.Count; b++)
+                                if (ra.IntersectsWith(rects[b].Value)) noOverlap = false;
+                        }
+                        AssertTrue(rcCap.IsEmpty && allInBounds && noOverlap,
+                            string.Format("CinemaBar {0}px (mpv={1}, AC): capsule hidden, all controls in bounds, zero overlap", w, withMpv));
                     }
-                    AssertTrue(allInBounds && noOverlap,
-                        "CinemaBar 520px Mini PiP keeps AC/menu/min/max/close visible with zero overlap (mpv=" + withMpv + ")");
                 }
+
+                // Preserve default 520px full appearance (wordmark + full '▶ mpv' label)
+                bar.Width = 520; bar.PowerText = "AC"; bar.ShowMpvPill = true; bar.MpvBusy = false;
+                miLayout.Invoke(bar, null);
+                AssertTrue((bool)fiShowBrand.GetValue(bar) && !(bool)fiCompactMpv.GetValue(bar),
+                    "CinemaBar 520px preserves full brand wordmark and full '▶ mpv' label");
+
+                // Worst-case 400px stress test: wide battery wattage '14.2 W' + MpvBusy ('▶ loading' -> compact '…')
+                bar.Width = 400; bar.PowerText = "14.2 W"; bar.ShowMpvPill = true; bar.MpvBusy = true;
+                miLayout.Invoke(bar, null);
+                var stress = new List<System.Drawing.Rectangle>
+                {
+                    (System.Drawing.Rectangle)fiBrand.GetValue(bar),
+                    (System.Drawing.Rectangle)fiHome.GetValue(bar),
+                    (System.Drawing.Rectangle)fiRef.GetValue(bar),
+                    (System.Drawing.Rectangle)fiMpv.GetValue(bar),
+                    (System.Drawing.Rectangle)fiPwr.GetValue(bar),
+                    (System.Drawing.Rectangle)fiMenu.GetValue(bar),
+                    (System.Drawing.Rectangle)fiMin.GetValue(bar),
+                    (System.Drawing.Rectangle)fiMax.GetValue(bar),
+                    (System.Drawing.Rectangle)fiClose.GetValue(bar)
+                };
+                bool stressOk = !(bool)fiShowBrand.GetValue(bar) && (bool)fiCompactMpv.GetValue(bar);
+                for (int a = 0; a < stress.Count; a++)
+                {
+                    if (stress[a].IsEmpty || stress[a].Left < 0 || stress[a].Right > 400) stressOk = false;
+                    for (int b = a + 1; b < stress.Count; b++)
+                        if (stress[a].IntersectsWith(stress[b])) stressOk = false;
+                }
+                AssertTrue(stressOk, "CinemaBar 400px worst-case ('14.2 W' + MpvBusy) compacts cleanly with zero overlap");
             }
 
             // Launchpad scrolling, shortcut visibility, and 1/3/6/9/12 custom tiles HTML integrity

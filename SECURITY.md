@@ -45,8 +45,8 @@ StreamLite makes outbound network requests beyond websites you explicitly naviga
 
 See `SHA256SUMS.txt` alongside the release archive for the exact `StreamLite-v1.2.4-win-x64.zip` archive size and SHA-256 checksum.
 
-- **`StreamLite.exe`** (`368,128` bytes)
-  - SHA-256: `224BA42CEC661E28A59CCCDD5264F58CFB0F162EBD4D710ED2B62C12CDCD2E3C`
+- **`StreamLite.exe`** (`368,640` bytes)
+  - SHA-256: `8B4C4B176731F0C7977D717CD4EC9A19CDD6732827E621F7139E1A37734B02F9`
 
 *(New or unsigned downloads may trigger Windows Defender SmartScreen warnings; SmartScreen depends on publisher and file-hash reputation, and unsigned executables cannot accumulate publisher certificate reputation. Verify the published SHA-256 hashes above or compile straight from source via `build_streamlite.ps1`.)*
 
