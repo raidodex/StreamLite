@@ -22,8 +22,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Lightweight WebView2, mpv, and Docked-Edge Streaming Shell for Windows")]
 [assembly: AssemblyProduct("StreamLite")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 StreamLite Contributors (MIT License)")]
-[assembly: AssemblyVersion("1.2.3.0")]
-[assembly: AssemblyFileVersion("1.2.3.0")]
+[assembly: AssemblyVersion("1.2.4.0")]
+[assembly: AssemblyFileVersion("1.2.4.0")]
 
 namespace StreamLite
 {
@@ -2741,7 +2741,7 @@ namespace StreamLite
                 {
                     ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                     var req = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/raidodex/StreamLite/releases/latest");
-                    req.UserAgent = "StreamLite-Updater/1.2.3";
+                    req.UserAgent = "StreamLite-Updater/1.2.4";
                     req.Accept = "application/vnd.github+json";
                     req.Timeout = 5000;
                     using (var resp = (HttpWebResponse)req.GetResponse())
@@ -2756,14 +2756,14 @@ namespace StreamLite
                 bool newer = false;
                 if (!string.IsNullOrEmpty(tag))
                 {
-                    try { newer = new Version(tag.TrimStart('v', 'V')) > new Version("1.2.3"); }
-                    catch { newer = !tag.Equals("v1.2.3", StringComparison.OrdinalIgnoreCase); }
+                    try { newer = new Version(tag.TrimStart('v', 'V')) > new Version("1.2.4"); }
+                    catch { newer = !tag.Equals("v1.2.4", StringComparison.OrdinalIgnoreCase); }
                 }
                 string msg = err != null
                     ? ("Update check failed: " + err)
                     : string.IsNullOrEmpty(tag)
                         ? "No releases found."
-                        : (newer ? ("Update available: " + tag) : ("Up to date (v1.2.3, latest " + tag + ")"));
+                        : (newer ? ("Update available: " + tag) : ("Up to date (v1.2.4, latest " + tag + ")"));
 
                 if (!IsDisposed && IsHandleCreated)
                 {

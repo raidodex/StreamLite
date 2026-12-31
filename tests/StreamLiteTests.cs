@@ -491,17 +491,96 @@ namespace StreamLiteTests
             AssertTrue(treeRes == null && childPid > 0 && childDead,
                 "RunStdoutProcessWithTimeout terminates descendant child process tree on timeout");
 
-            // Regression tests: Mini PiP narrow-bar capsule collapse & Launchpad scrolling
-            AssertTrue(!CinemaBar.ShouldShowServiceCapsule(200, 294, 5, 50, 4),
-                "CinemaBar hides service capsule at 520px Mini PiP width (no overlap with AC/menu buttons)");
-            AssertTrue(!CinemaBar.ShouldShowServiceCapsule(200, 450, 5, 50, 4),
-                "CinemaBar hides service capsule when available span < 258px");
+            // Regression tests: Mini PiP narrow-bar capsule collapse & Launchpad scrolling (v1.2.4 QA matrix)
+            AssertTrue(CinemaBar.ShouldShowServiceCapsule(200, 720, 5, 50, 4),
+                "CinemaBar shows service capsule with 520px available span");
+            AssertTrue(CinemaBar.ShouldShowServiceCapsule(200, 500, 5, 50, 4),
+                "CinemaBar shows service capsule with 300px available span");
             AssertTrue(CinemaBar.ShouldShowServiceCapsule(200, 458, 5, 50, 4),
-                "CinemaBar shows service capsule exactly at minimum safe width (258px)");
-            AssertTrue(CinemaBar.ShouldShowServiceCapsule(200, 1020, 5, 50, 4),
-                "CinemaBar shows service capsule at standard desktop width");
+                "CinemaBar shows service capsule exactly at minimum safe span (258px)");
+            AssertTrue(!CinemaBar.ShouldShowServiceCapsule(200, 457, 5, 50, 4),
+                "CinemaBar hides service capsule at 257px span");
+            AssertTrue(!CinemaBar.ShouldShowServiceCapsule(200, 440, 5, 50, 4),
+                "CinemaBar hides service capsule at 240px span");
+
+            // Real CinemaBar.UpdateLayoutRects() geometry verification across narrow widths (520, 300, 258, 257, 240)
+            using (var bar = new CinemaBar())
+            {
+                var miLayout = typeof(CinemaBar).GetMethod("UpdateLayoutRects", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var fiCap = typeof(CinemaBar).GetField("_rcCapsule", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var fiHome = typeof(CinemaBar).GetField("_rcHomeBtn", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var fiRef = typeof(CinemaBar).GetField("_rcRefreshBtn", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var fiMpv = typeof(CinemaBar).GetField("_rcMpv", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var fiPwr = typeof(CinemaBar).GetField("_rcPower", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var fiMenu = typeof(CinemaBar).GetField("_rcMenu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var fiMin = typeof(CinemaBar).GetField("_rcMin", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var fiMax = typeof(CinemaBar).GetField("_rcMax", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var fiClose = typeof(CinemaBar).GetField("_rcClose", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+                foreach (int w in new[] { 520, 300, 258, 257, 240 })
+                {
+                    bar.Width = w;
+                    bar.PowerText = "AC";
+                    bar.ShowMpvPill = false;
+                    miLayout.Invoke(bar, null);
+                    var rcCap = (System.Drawing.Rectangle)fiCap.GetValue(bar);
+                    AssertTrue(rcCap.IsEmpty, "CinemaBar collapses service capsule at bar width " + w + "px");
+                }
+
+                // Detailed overlap & visibility verification at actual Mini PiP width (520px), both AC and battery + mpv pill
+                foreach (bool withMpv in new[] { false, true })
+                {
+                    bar.Width = 520;
+                    bar.PowerText = withMpv ? "AC" : "8.4 W";
+                    bar.ShowMpvPill = withMpv;
+                    miLayout.Invoke(bar, null);
+                    var rects = new List<KeyValuePair<string, System.Drawing.Rectangle>>
+                    {
+                        new KeyValuePair<string, System.Drawing.Rectangle>("homeBtn", (System.Drawing.Rectangle)fiHome.GetValue(bar)),
+                        new KeyValuePair<string, System.Drawing.Rectangle>("refresh", (System.Drawing.Rectangle)fiRef.GetValue(bar)),
+                        new KeyValuePair<string, System.Drawing.Rectangle>("power", (System.Drawing.Rectangle)fiPwr.GetValue(bar)),
+                        new KeyValuePair<string, System.Drawing.Rectangle>("menu", (System.Drawing.Rectangle)fiMenu.GetValue(bar)),
+                        new KeyValuePair<string, System.Drawing.Rectangle>("min", (System.Drawing.Rectangle)fiMin.GetValue(bar)),
+                        new KeyValuePair<string, System.Drawing.Rectangle>("max", (System.Drawing.Rectangle)fiMax.GetValue(bar)),
+                        new KeyValuePair<string, System.Drawing.Rectangle>("close", (System.Drawing.Rectangle)fiClose.GetValue(bar))
+                    };
+                    if (withMpv) rects.Add(new KeyValuePair<string, System.Drawing.Rectangle>("mpv", (System.Drawing.Rectangle)fiMpv.GetValue(bar)));
+                    bool allInBounds = true, noOverlap = true;
+                    for (int a = 0; a < rects.Count; a++)
+                    {
+                        var ra = rects[a].Value;
+                        if (ra.IsEmpty || ra.Left < 0 || ra.Right > 520) allInBounds = false;
+                        for (int b = a + 1; b < rects.Count; b++)
+                            if (ra.IntersectsWith(rects[b].Value)) noOverlap = false;
+                    }
+                    AssertTrue(allInBounds && noOverlap,
+                        "CinemaBar 520px Mini PiP keeps AC/menu/min/max/close visible with zero overlap (mpv=" + withMpv + ")");
+                }
+            }
+
+            // Launchpad scrolling, shortcut visibility, and 1/3/6/9/12 custom tiles HTML integrity
             AssertTrue(StreamLiteForm.BuiltInHomeHtml.Contains("overflow-y:auto") && !StreamLiteForm.BuiltInHomeHtml.Contains("padding:32px;overflow:hidden}"),
                 "BuiltInHomeHtml allows vertical scrolling when custom Launchpad tiles exceed viewport height");
+            AssertTrue(StreamLiteForm.BuiltInHomeHtml.Contains("F10</b> Mini PiP (Esc exits)")
+                && StreamLiteForm.BuiltInHomeHtml.Contains("F11</b> Fullscreen")
+                && StreamLiteForm.BuiltInHomeHtml.Contains("F5</b> Reload")
+                && StreamLiteForm.BuiltInHomeHtml.Contains("Ctrl+L</b> Open URL")
+                && StreamLiteForm.BuiltInHomeHtml.Contains("Ctrl+M</b> Mute"),
+                "BuiltInHomeHtml shortcut footer lists Controls, F10 Mini PiP (Esc exits), F11, F5, Ctrl+L, Ctrl+M");
+            foreach (int tileCount in new[] { 1, 3, 6, 9, 12 })
+            {
+                var cardsSb = new StringBuilder();
+                for (int t = 1; t <= tileCount; t++)
+                    cardsSb.Append("<a class='card' href='https://stream").Append(t).Append(".example.com'><div class='name'>Stream ").Append(t).Append("</div></a>");
+                string html = StreamLiteForm.BuiltInHomeHtml.Replace("__CUSTOM_CARDS__", cardsSb.ToString());
+                bool allPresent = html.Contains("id='sl-add-btn'") && html.Contains("overflow-y:auto") && html.Contains("F10</b> Mini PiP (Esc exits)");
+                for (int t = 1; t <= tileCount; t++)
+                    if (!html.Contains("Stream " + t + "</div>")) allPresent = false;
+                AssertTrue(allPresent, "BuiltInHomeHtml renders cleanly with " + tileCount + " custom tiles + Add Stream + shortcuts");
+            }
+
+            // SponsorBlock default enabled setting sanity
+            AssertTrue(new AppSettings().SponsorBlock, "AppSettings.SponsorBlock defaults to true (disclosed opt-out)");
 
             Console.WriteLine(string.Format("=== STREAMLITE UNIT + INTEGRATION TESTS: {0} passed, {1} failed ===", _passed, _failed));
             return _failed == 0 ? 0 : 1;

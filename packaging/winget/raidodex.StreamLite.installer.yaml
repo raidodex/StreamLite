@@ -1,16 +1,16 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
 
 PackageIdentifier: raidodex.StreamLite
-PackageVersion: 1.2.2
+PackageVersion: 1.2.4
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
   - RelativeFilePath: StreamLite.exe
     PortableCommandAlias: streamlite
-ReleaseDate: 2026-12-27
+ReleaseDate: 2027-01-01
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/raidodex/StreamLite/releases/download/v1.2.2/StreamLite-v1.2.2-win-x64.zip
-    InstallerSha256: F287DDBB200344CB999C7C4562CE30254553776BAC71E517DF2C820C02D79E1A
+    InstallerUrl: https://github.com/raidodex/StreamLite/releases/download/v1.2.4/StreamLite-v1.2.4-win-x64.zip
+    InstallerSha256: 7A5515C2CFBFAC7A4A6B1215A7F2F595953C4CF1929B10D4C6C05595EBF418BB
 ManifestType: installer
 ManifestVersion: 1.10.0

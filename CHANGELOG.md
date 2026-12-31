@@ -3,6 +3,15 @@
 All notable changes to **StreamLite** are documented in this file.
 Releases are published at https://github.com/raidodex/StreamLite/releases.
 
+## [1.2.4] - 2027-01-01
+
+Targeted usability patch release improving Mini PiP title-bar layout, custom Launchpad scrolling, shortcut visibility, and Store/portable QA parity.
+
+- **Mini PiP Narrow-Bar Overlap Fix (`CinemaBar.ShouldShowServiceCapsule`):** Hides the center service capsule (and guards the ambient glow wash) whenever the available span falls below `258 px` — preventing the 5-tab capsule from colliding over the `AC`/watt pill, `···` Controls menu, and minimize button at the `520×336` Mini PiP size (`mpv` pill, `AC`, `···`, and window controls remain visible and non-overlapping).
+- **Custom Launchpad Vertical Scrolling (`BuiltInHomeHtml`):** Replaced `overflow:hidden` with `overflow-x:hidden;overflow-y:auto` (with subtle dark scrollbar styling) so pinning 6, 9, or 12+ custom Launchpad tiles or shrinking the window never clips cards or the shortcut footer.
+- **Launchpad Shortcut Hints:** Updated the Home shortcut footer to include **`F5 Reload`** and **`F10 Mini PiP (Esc exits)`**.
+- **QA Regression Matrix (`tests/StreamLiteTests.cs`):** Verified exact widths/spans (`520`, `300`, `258`, `257`, `240` px), `520 px` Mini PiP pairwise non-overlap with and without `▶ mpv`, `1`/`3`/`6`/`9`/`12` custom Launchpad tile rendering, SponsorBlock default-enabled setting, missing-WebView2 detection (`STORE_BUILD`), and `LocalState` storage isolation (`231 passed, 0 failed` portable; `256 passed, 0 failed` `STORE_BUILD`; `232 passed, 0 failed` Store-source portable parity).
+
 ## [1.2.3] - 2026-12-29
 
 Reliability, subprocess-timeout/tree cleanup, installer pipe-deadlock fix, GPU counter thread safety, and Mini PiP transition fix.

@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://apps.microsoft.com/detail/9PLT2DMBKMH5"><img src="https://img.shields.io/badge/Microsoft%20Store-9PLT2DMBKMH5-34d399?style=for-the-badge" alt="Available on Microsoft Store"></a>
-  <a href="https://github.com/raidodex/StreamLite/releases/tag/v1.2.3"><img src="https://img.shields.io/badge/Portable-v1.2.3-38bdf8?style=for-the-badge" alt="StreamLite Portable v1.2.3"></a>
+  <a href="https://github.com/raidodex/StreamLite/releases/tag/v1.2.4"><img src="https://img.shields.io/badge/Portable-v1.2.4-38bdf8?style=for-the-badge" alt="StreamLite Portable v1.2.4"></a>
   <a href="https://getstreamlite.vercel.app"><img src="https://img.shields.io/badge/Website-getstreamlite.vercel.app-34d399?style=for-the-badge" alt="StreamLite Website"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-34d399?style=for-the-badge" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Windows-10%2F11%20x64-64748b?style=for-the-badge" alt="Windows 10/11 x64">
@@ -29,7 +29,7 @@
 </p>
 
 - **Official Windows release (easiest):** [Install StreamLite from Microsoft Store](https://apps.microsoft.com/detail/9PLT2DMBKMH5) (`Product ID: 9PLT2DMBKMH5`, free). Store-managed updates, isolated MSIX `LocalState` storage, no GitHub update checker, and no global GPU registry edits.
-- **Portable / open-source alternative (`v1.2.3`):** [Scoop (`raidodex/streamlite`)](#install-options) or [GitHub Releases ZIP](https://github.com/raidodex/StreamLite/releases/tag/v1.2.3). Unsigned executable with `%LOCALAPPDATA%\StreamLite\` storage and a manual **Updates** check button.
+- **Portable / open-source alternative (`v1.2.4`):** [Scoop (`raidodex/streamlite`)](#install-options) or [GitHub Releases ZIP](https://github.com/raidodex/StreamLite/releases/tag/v1.2.4). Unsigned executable with `%LOCALAPPDATA%\StreamLite\` storage and a manual **Updates** check button.
 
 *Prerequisite:* **Microsoft Edge WebView2 Evergreen Runtime** (pre-installed on Windows 11 and most updated Windows 10 PCs). See [Compatibility & Runtime Requirements](#compatibility-and-limitations).
 
@@ -68,7 +68,7 @@
   </tr>
 </table>
 
-*Note: On the `v1.2.3` published release, the compact `520 px` Mini PiP title-bar layout fix and vertical scrolling for 6+ custom Launchpad tiles live on `main` (pending next release); `controls-menu-live.png` is captured from the Store edition.*
+*Note: `controls-menu-live.png` is captured from the Microsoft Store edition (`v1.2.3` UI; `v1.2.4` adds the compact `520 px` Mini PiP title-bar layout fix and vertical scrolling for 6+ custom Launchpad tiles).*
 
 ---
 
@@ -79,7 +79,7 @@ When you want to watch one video on a Windows laptop, opening your everyday brow
 StreamLite gives your streaming websites a separate, focused window:
 - **Start clean every time:** You always land on your Launchpad, never yesterday's work session.
 - **One active engine at a time:** WebView2 handles YouTube, Twitch, and custom sites; supported DRM hosts (`Netflix`, `Prime Video`, `Hotstar`, `Apple TV+`, `JioCinema`, `Disney+`) open in an isolated `msedge.exe --app=` window docked under StreamLite's `44 px` bar while WebView2 is disposed.
-- **Honest about overhead:** StreamLite's portable `v1.2.3` executable itself is `356.0 KB` (`364,544` bytes; ZIP `528.4 KB` with three WebView2 SDK DLLs), **but that is not total installed size or RAM usage.** WebView2 Evergreen Runtime and browser profiles run as multi-process Chromium engines alongside the app. The benefit is avoiding your full browsing session and extensions, plus optional handoff to `mpv`.
+- **Honest about overhead:** StreamLite's portable `v1.2.4` executable itself is `359.5 KB` (`368,128` bytes; ZIP includes three WebView2 SDK DLLs — see `SHA256SUMS.txt` for exact archive size/hash), **but that is not total installed size or RAM usage.** WebView2 Evergreen Runtime and browser profiles run as multi-process Chromium engines alongside the app. The benefit is avoiding your full browsing session and extensions, plus optional handoff to `mpv`.
 
 ---
 
@@ -117,13 +117,13 @@ StreamLite gives your streaming websites a separate, focused window:
 
 1. **Microsoft Store (Recommended):**
    Install from [apps.microsoft.com/detail/9PLT2DMBKMH5](https://apps.microsoft.com/detail/9PLT2DMBKMH5) — automatic updates via Microsoft Store, isolated MSIX `LocalState` storage, no global `UserGpuPreferences` registry edits.
-2. **Scoop (Portable `v1.2.3`, canonical bucket):**
+2. **Scoop (Portable `v1.2.4`, canonical bucket):**
    ```powershell
    scoop bucket add raidodex https://github.com/raidodex/scoop-bucket
    scoop install raidodex/streamlite
    ```
-3. **Portable ZIP (`v1.2.3`):**
-   Download `StreamLite-v1.2.3-win-x64.zip` from [GitHub Releases](https://github.com/raidodex/StreamLite/releases/tag/v1.2.3), extract to a folder you own, verify `SHA256SUMS.txt`, and run `StreamLite.exe` (no admin required).
+3. **Portable ZIP (`v1.2.4`):**
+   Download `StreamLite-v1.2.4-win-x64.zip` from [GitHub Releases](https://github.com/raidodex/StreamLite/releases/tag/v1.2.4), extract to a folder you own, verify `SHA256SUMS.txt`, and run `StreamLite.exe` (no admin required).
 4. **Optional `mpv` + `yt-dlp` (not bundled):**
    ```powershell
    winget install shinchiro.mpv yt-dlp.yt-dlp
@@ -210,12 +210,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). StreamLite stays single-file (`StreamLit
 | **Optional `mpv` Handoff** | Pauses the embedded video, reads `video.currentTime`, writes an eco `mpv.conf` (`hwdec=d3d11va`, `d3d11-flip=yes`, `dither=no`, `profile=fast`) + `input.conf`, and launches `mpv` with resolved or fallback URLs through `RunStdoutProcessWithTimeout`. |
 | **Heuristic Shield** | Prunes `ytInitialPlayerResponse`, `/youtubei/v1/player`, and sponsored feed items at `document_start`, blocks configured ad/tracker paths, mutes/skips detected ad states, and hides `#cinematics` shaders + Twitch ad banners. |
 
-### Published Release Checksums (`v1.2.3` Portable)
+### Portable Release Checksums (`v1.2.4`)
 
 | Artifact | Size | SHA-256 |
 | :--- | :--- | :--- |
-| `StreamLite-v1.2.3-win-x64.zip` | `541,036` bytes (`528.4 KB`, EXE + 3 SDK DLLs + docs) | `DA5C4D60D43CEC0E39E91A57ABA5EFAA5390FCD403B0966777A9144201435472` |
-| `StreamLite.exe` | `364,544` bytes (`356.0 KB`) | `6293538B7BFCCD5330BE5D549413A971DE6D6883D6EFEBECBBFE36DB7C361DE0` |
+| `StreamLite-v1.2.4-win-x64.zip` | See `SHA256SUMS.txt` alongside release asset | Listed in `SHA256SUMS.txt` |
+| `StreamLite.exe` | `368,128` bytes (`359.5 KB`) | `224BA42CEC661E28A59CCCDD5264F58CFB0F162EBD4D710ED2B62C12CDCD2E3C` |
 
 ### Build From Source and Self-Verification
 
