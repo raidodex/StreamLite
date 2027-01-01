@@ -3,6 +3,15 @@
 All notable changes to **StreamLite** are documented in this file.
 Releases are published at https://github.com/raidodex/StreamLite/releases.
 
+## [1.2.5] - 2027-01-01
+
+Targeted reliability patch fixing Mini PiP (`F10`) always-on-top Z-order behaviour on Windows 11.
+
+- **Mini PiP Always-on-Top Fix (`Native.SetTopMost`, `Native.IsTopMost`):** Added a minimal Win32 helper validating `IsWindow(hWnd)`, using `SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE` (no movement, resize, or focus stealing), reading back `GWL_EXSTYLE & WS_EX_TOPMOST` via `GetWindowLongPtr` (32/64-bit safe), and falling back to cycling `HWND_NOTOPMOST → HWND_TOPMOST` when Windows 11 silently returns `TRUE` on direct `HWND_TOPMOST` transitions without setting `WS_EX_TOPMOST`.
+- **Consistent Lifecycle Handling (`StreamLiteForm` & `ControlMenuForm`):** Applied `Native.SetTopMost` on Mini PiP entry/exit (preserving normal non-topmost main-window mode), `TogglePin`, `EnterDockedModeAsync` Mini PiP teardown, `Resize` restore/maximize recovery while in Mini PiP, `OpenMenu()`, and `ControlMenuForm.OnVisibleChanged`.
+- **Store & Portable Parity:** Preserves `v1.2.4`'s responsive `400–520 px` Mini PiP bar and custom Launchpad vertical scrolling in both portable and `STORE_BUILD` MSIX source trees. *(Microsoft Store currently distributes `v1.2.3` pending certification.)*
+- **Regression Coverage (`tests/StreamLiteTests.cs`):** Added invalid/destroyed HWND checks, focus & bounds preservation assertions, repeated `ToggleMiniPip()` cycle checks, normal non-topmost default checks, and `ControlMenuForm` topmost checks (`248 passed, 0 failed` portable; `273 passed, 0 failed` `STORE_BUILD`; `249 passed, 0 failed` Store-source portable parity).
+
 ## [1.2.4] - 2027-01-01
 
 Targeted usability patch release improving Mini PiP title-bar layout, custom Launchpad scrolling, shortcut visibility, and Store/portable QA parity.

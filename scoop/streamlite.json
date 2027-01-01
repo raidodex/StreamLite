@@ -1,12 +1,12 @@
 {
-    "version": "1.2.4",
+    "version": "1.2.5",
     "description": "Lightweight dual-engine WebView2, mpv, and docked-Edge Windows streaming shell pinned to iGPU.",
     "homepage": "https://getstreamlite.vercel.app",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/raidodex/StreamLite/releases/download/v1.2.4/StreamLite-v1.2.4-win-x64.zip",
-            "hash": "9729911b86d22f0b94a49d2a7dc3b8f2c3dd6b82bbe29f8f89b069069e498555"
+            "url": "https://github.com/raidodex/StreamLite/releases/download/v1.2.5/StreamLite-v1.2.5-win-x64.zip",
+            "hash": "c386265c2f8e67878a5b808c81f2fcf89e7c57be2eef84877510fd5d1bf6fc0b"
         }
     },
     "bin": "StreamLite.exe",

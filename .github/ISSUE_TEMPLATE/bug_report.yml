@@ -28,8 +28,8 @@ body:
     id: app_version
     attributes:
       label: StreamLite version
-      description: Version shown on GitHub Releases, Store listing, or File Properties (e.g. v1.2.4).
-      placeholder: v1.2.4
+      description: Version shown on GitHub Releases, Store listing, or File Properties (e.g. v1.2.5).
+      placeholder: v1.2.5
     validations:
       required: true
 

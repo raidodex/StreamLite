@@ -613,6 +613,76 @@ namespace StreamLiteTests
             // SponsorBlock default enabled setting sanity
             AssertTrue(new AppSettings().SponsorBlock, "AppSettings.SponsorBlock defaults to true (disclosed opt-out)");
 
+            // Regression tests: Native.SetTopMost / Mini PiP Z-order transitions (v1.2.5)
+            int tmErr = 0;
+            AssertTrue(!Native.SetTopMost(IntPtr.Zero, true, out tmErr) && tmErr == 1400,
+                "Native.SetTopMost(Zero, true) fails safely with ERROR_INVALID_WINDOW_HANDLE");
+            AssertTrue(!Native.SetTopMost(IntPtr.Zero, false, out tmErr) && tmErr == 1400,
+                "Native.SetTopMost(Zero, false) fails safely with ERROR_INVALID_WINDOW_HANDLE");
+            AssertTrue(!Native.IsTopMost(IntPtr.Zero),
+                "Native.IsTopMost(Zero) returns false safely");
+
+            IntPtr deadHwnd = IntPtr.Zero;
+            using (var deadForm = new System.Windows.Forms.Form { ShowInTaskbar = false, Opacity = 0, StartPosition = System.Windows.Forms.FormStartPosition.Manual, Left = -3200, Top = -3200, Width = 200, Height = 120 })
+            {
+                deadForm.Show();
+                deadHwnd = deadForm.Handle;
+                System.Windows.Forms.Application.DoEvents();
+            }
+            AssertTrue(deadHwnd != IntPtr.Zero && !Native.IsTopMost(deadHwnd) && !Native.SetTopMost(deadHwnd, true, out tmErr) && tmErr == 1400,
+                "Native.SetTopMost rejects destroyed HWND safely with ERROR_INVALID_WINDOW_HANDLE");
+
+            using (var probe = new System.Windows.Forms.Form { ShowInTaskbar = false, Opacity = 0, FormBorderStyle = System.Windows.Forms.FormBorderStyle.None, StartPosition = System.Windows.Forms.FormStartPosition.Manual, Left = -3100, Top = -3100, Width = 320, Height = 200 })
+            {
+                probe.Show();
+                System.Windows.Forms.Application.DoEvents();
+                IntPtr fgBefore = Native.GetForegroundWindow();
+                var rectBefore = probe.Bounds;
+                bool onOk = Native.SetTopMost(probe.Handle, true, out tmErr);
+                bool onState = Native.IsTopMost(probe.Handle);
+                bool noStealOn = (Native.GetForegroundWindow() == fgBefore) || (fgBefore == IntPtr.Zero);
+                bool sameRectOn = probe.Bounds == rectBefore;
+                bool offOk = Native.SetTopMost(probe.Handle, false, out tmErr);
+                bool offState = Native.IsTopMost(probe.Handle);
+                bool sameRectOff = probe.Bounds == rectBefore;
+                AssertTrue(onOk && onState && tmErr == 0, "Native.SetTopMost(hwnd, true) sets WS_EX_TOPMOST cleanly");
+                AssertTrue(noStealOn && sameRectOn, "Native.SetTopMost(hwnd, true) preserves Bounds and does not steal foreground focus");
+                AssertTrue(offOk && !offState && sameRectOff, "Native.SetTopMost(hwnd, false) clears WS_EX_TOPMOST and preserves Bounds");
+            }
+
+            // StreamLiteForm normal mode is NOT permanently topmost; ToggleMiniPip toggles & restores cleanly
+            using (var sl = new StreamLiteForm(new AppSettings(), StreamLiteForm.HomeUrl, true, null, null, null))
+            {
+                sl.ShowInTaskbar = false;
+                sl.Opacity = 0;
+                sl.Show();
+                System.Windows.Forms.Application.DoEvents();
+                bool initNormal = !sl.TopMost && !Native.IsTopMost(sl.Handle);
+                var miPip = typeof(StreamLiteForm).GetMethod("ToggleMiniPip", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                miPip.Invoke(sl, null); System.Windows.Forms.Application.DoEvents();
+                bool cycle1On = sl.TopMost && Native.IsTopMost(sl.Handle);
+                miPip.Invoke(sl, null); System.Windows.Forms.Application.DoEvents();
+                bool cycle1Off = !sl.TopMost && !Native.IsTopMost(sl.Handle);
+                miPip.Invoke(sl, null); System.Windows.Forms.Application.DoEvents();
+                bool cycle2On = sl.TopMost && Native.IsTopMost(sl.Handle);
+                miPip.Invoke(sl, null); System.Windows.Forms.Application.DoEvents();
+                bool cycle2Off = !sl.TopMost && !Native.IsTopMost(sl.Handle);
+                AssertTrue(initNormal, "StreamLiteForm normal mode starts non-topmost");
+                AssertTrue(cycle1On && cycle1Off && cycle2On && cycle2Off, "Repeated ToggleMiniPip cycles acquire and clear WS_EX_TOPMOST reliably");
+            }
+
+            // ControlMenuForm acquires WS_EX_TOPMOST when shown and hides cleanly
+            using (var menu = new ControlMenuForm())
+            {
+                menu.Opacity = 0;
+                menu.Location = new System.Drawing.Point(-3200, -3200);
+                menu.Show();
+                System.Windows.Forms.Application.DoEvents();
+                bool menuTop = Native.IsTopMost(menu.Handle);
+                menu.Hide();
+                AssertTrue(menuTop && !menu.Visible, "ControlMenuForm sets WS_EX_TOPMOST when visible and hides cleanly");
+            }
+
             Console.WriteLine(string.Format("=== STREAMLITE UNIT + INTEGRATION TESTS: {0} passed, {1} failed ===", _passed, _failed));
             return _failed == 0 ? 0 : 1;
         }

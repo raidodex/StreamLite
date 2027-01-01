@@ -22,8 +22,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Lightweight WebView2, mpv, and Docked-Edge Streaming Shell for Windows")]
 [assembly: AssemblyProduct("StreamLite")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 StreamLite Contributors (MIT License)")]
-[assembly: AssemblyVersion("1.2.4.0")]
-[assembly: AssemblyFileVersion("1.2.4.0")]
+[assembly: AssemblyVersion("1.2.5.0")]
+[assembly: AssemblyFileVersion("1.2.5.0")]
 
 namespace StreamLite
 {
@@ -850,6 +850,10 @@ namespace StreamLite
         public const int DWMWCP_ROUND = 2;
 
         public const int GWL_HWNDPARENT = -8;
+        public const int GWL_EXSTYLE = -20;
+        public const long WS_EX_TOPMOST = 0x00000008L;
+        public const uint SWP_NOSIZE = 0x0001;
+        public const uint SWP_NOMOVE = 0x0002;
         public const uint SWP_NOACTIVATE = 0x0010;
         public const uint SWP_NOZORDER = 0x0004;
         public const uint SWP_SHOWWINDOW = 0x0040;
@@ -886,6 +890,8 @@ namespace StreamLite
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern uint ExtractIconExW(string lpszFile, int nIconIndex, out IntPtr phiconLarge, out IntPtr phiconSmall, uint nIcons);
 
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] public static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)] public static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW", SetLastError = true)] public static extern int GetWindowLong32(IntPtr hWnd, int nIndex);
         [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
         [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
@@ -894,7 +900,65 @@ namespace StreamLite
         [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
-        [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        [DllImport("user32.dll", SetLastError = true)] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+        public static IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex)
+        {
+            return IntPtr.Size == 8 ? GetWindowLongPtr64(hWnd, nIndex) : new IntPtr(GetWindowLong32(hWnd, nIndex));
+        }
+
+        public static bool IsTopMost(IntPtr hWnd)
+        {
+            if (hWnd == IntPtr.Zero || !IsWindow(hWnd)) return false;
+            return (GetWindowLongPtr(hWnd, GWL_EXSTYLE).ToInt64() & WS_EX_TOPMOST) != 0;
+        }
+
+        public static bool SetTopMost(IntPtr hWnd, bool on)
+        {
+            int ignored;
+            return SetTopMost(hWnd, on, out ignored);
+        }
+
+        public static bool SetTopMost(IntPtr hWnd, bool on, out int lastError)
+        {
+            lastError = 0;
+            if (hWnd == IntPtr.Zero || !IsWindow(hWnd))
+            {
+                lastError = 1400; // ERROR_INVALID_WINDOW_HANDLE
+                return false;
+            }
+            const uint flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            try
+            {
+                if (on)
+                {
+                    if (!SetWindowPos(hWnd, HWND_TOPMOST, 0, 0, 0, 0, flags))
+                        lastError = Marshal.GetLastWin32Error();
+                    if (!IsTopMost(hWnd))
+                    {
+                        // Work around Windows 11 silent no-op where direct HWND_TOPMOST
+                        // returns TRUE without applying WS_EX_TOPMOST on StreamLite HWNDs.
+                        if (!SetWindowPos(hWnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags))
+                            lastError = Marshal.GetLastWin32Error();
+                        if (!SetWindowPos(hWnd, HWND_TOPMOST, 0, 0, 0, 0, flags))
+                            lastError = Marshal.GetLastWin32Error();
+                    }
+                    bool ok = IsTopMost(hWnd);
+                    if (ok) lastError = 0;
+                    return ok;
+                }
+                if (!SetWindowPos(hWnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags))
+                    lastError = Marshal.GetLastWin32Error();
+                bool cleared = IsWindow(hWnd) && !IsTopMost(hWnd);
+                if (cleared) lastError = 0;
+                return cleared;
+            }
+            catch
+            {
+                lastError = Marshal.GetLastWin32Error();
+                return false;
+            }
+        }
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr hWnd, StringBuilder sb, int max);
         [DllImport("user32.dll")] public static extern IntPtr SetWinEventHook(uint eMin, uint eMax, IntPtr hmod, WinEventDelegate cb, uint idProcess, uint idThread, uint flags);
@@ -1618,6 +1682,12 @@ namespace StreamLite
         {
             base.OnHandleCreated(e);
             Native.ApplyModernWindowChrome(Handle, true, Theme.Border);
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (Visible && IsHandleCreated) Native.SetTopMost(Handle, true);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -2419,7 +2489,17 @@ namespace StreamLite
             WireBarAndMenu();
 
             KeyDown += HandleShortcuts;
-            Resize += (s, e) => { _bar.IsMaximized = (WindowState == FormWindowState.Maximized); _bar.Invalidate(); if (!_isDockedMode) SyncPowerPolicy(); };
+            Resize += (s, e) =>
+            {
+                _bar.IsMaximized = (WindowState == FormWindowState.Maximized);
+                _bar.Invalidate();
+                if (!_isDockedMode)
+                {
+                    SyncPowerPolicy();
+                    if (_miniPip && WindowState != FormWindowState.Minimized && IsHandleCreated && !Native.IsTopMost(Handle))
+                        Native.SetTopMost(Handle, true);
+                }
+            };
             _dockFindTimer.Interval = 150;
             _dockFindTimer.Tick += DockFindTick;
 
@@ -2532,7 +2612,7 @@ namespace StreamLite
             _menu.NavFwd += () => { if (!_isDockedMode && _wv != null && _wv.CoreWebView2 != null && _wv.CoreWebView2.CanGoForward) _wv.CoreWebView2.GoForward(); };
             _menu.NavReload += () => { if (!_isDockedMode && _wv != null && _wv.CoreWebView2 != null) _wv.CoreWebView2.Reload(); };
             _menu.ToggleMute += () => { ToggleMute(); RefreshMenuText(false); };
-            _menu.TogglePin += () => { TopMost = !TopMost; if (_isDockedMode) SyncDockedBarToEdge(); RefreshMenuText(false); };
+            _menu.TogglePin += () => { TopMost = !TopMost; if (IsHandleCreated) Native.SetTopMost(Handle, TopMost); if (_isDockedMode) SyncDockedBarToEdge(); RefreshMenuText(false); };
             _menu.TogglePip += () => ToggleMiniPip();
             _menu.ToggleFull += () => ToggleFullscreen();
             _menu.CyclePower += () => { _settings.Power = (PowerMode)(((int)_settings.Power + 1) % 3); _settings.Save(); SyncPowerPolicy(); RefreshMenuText(false); };
@@ -2773,7 +2853,7 @@ namespace StreamLite
                 {
                     ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                     var req = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/raidodex/StreamLite/releases/latest");
-                    req.UserAgent = "StreamLite-Updater/1.2.4";
+                    req.UserAgent = "StreamLite-Updater/1.2.5";
                     req.Accept = "application/vnd.github+json";
                     req.Timeout = 5000;
                     using (var resp = (HttpWebResponse)req.GetResponse())
@@ -2788,14 +2868,14 @@ namespace StreamLite
                 bool newer = false;
                 if (!string.IsNullOrEmpty(tag))
                 {
-                    try { newer = new Version(tag.TrimStart('v', 'V')) > new Version("1.2.4"); }
-                    catch { newer = !tag.Equals("v1.2.4", StringComparison.OrdinalIgnoreCase); }
+                    try { newer = new Version(tag.TrimStart('v', 'V')) > new Version("1.2.5"); }
+                    catch { newer = !tag.Equals("v1.2.5", StringComparison.OrdinalIgnoreCase); }
                 }
                 string msg = err != null
                     ? ("Update check failed: " + err)
                     : string.IsNullOrEmpty(tag)
                         ? "No releases found."
-                        : (newer ? ("Update available: " + tag) : ("Up to date (v1.2.4, latest " + tag + ")"));
+                        : (newer ? ("Update available: " + tag) : ("Up to date (v1.2.5, latest " + tag + ")"));
 
                 if (!IsDisposed && IsHandleCreated)
                 {
@@ -2825,6 +2905,7 @@ namespace StreamLite
             var wa = Screen.FromHandle(Handle).WorkingArea;
             _menu.Location = new Point(Math.Max(wa.Left + 4, Math.Min(barScreen.X, wa.Right - _menu.Width - 4)), Math.Max(wa.Top + 4, Math.Min(barScreen.Y, wa.Bottom - _menu.Height - 4)));
             _menu.Show(this); _menu.Activate(); _menu.ActiveControl = null;
+            if (_menu.IsHandleCreated) Native.SetTopMost(_menu.Handle, true);
             QueueHeavyGpuSample();
         }
 
@@ -2937,6 +3018,7 @@ namespace StreamLite
                 if (_prePipState == FormWindowState.Maximized) WindowState = FormWindowState.Maximized;
             }
             Native.ApplyModernWindowChrome(Handle, WindowState != FormWindowState.Maximized, Theme.Border);
+            if (IsHandleCreated) Native.SetTopMost(Handle, _miniPip ? true : _prePipTopMost);
             _bar.Invalidate();
         }
 
@@ -3060,6 +3142,7 @@ namespace StreamLite
             {
                 _miniPip = false;
                 TopMost = _prePipTopMost;
+                if (IsHandleCreated) Native.SetTopMost(Handle, _prePipTopMost);
                 if (_prePipBounds.Width >= 920 && _prePipBounds.Height >= 520) _normalModeBounds = _prePipBounds;
             }
             if (!_isDockedMode)
