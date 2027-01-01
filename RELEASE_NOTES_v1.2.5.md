@@ -1,7 +1,7 @@
 # StreamLite v1.2.5 — Mini PiP Always-on-Top Z-Order Fix
 
 **Release Date:** 2027-01-01
-**Channel:** Portable ZIP / Scoop (unsigned; release candidate prepared locally — not yet tagged/published) & Microsoft Store MSIX (`9PLT2DMBKMH5`; Store still distributes **`v1.2.3`** pending certification)
+**Channel:** Portable ZIP / Scoop (unsigned) & Microsoft Store MSIX (`9PLT2DMBKMH5`, **`v1.2.5`** published `2027-01-01`)
 **Runtime Prerequisite:** Microsoft Edge WebView2 Evergreen Runtime (Windows 10 build 19041+ / Windows 11 x64)
 
 ## What's Fixed in v1.2.5
@@ -35,7 +35,7 @@
 ## Notes & Known Limitations
 
 - The portable EXE size (`361.0 KB`) is **not** total installed disk size or RAM usage; WebView2 Evergreen Runtime runs multi-process Chromium.
-- Portable downloads are unsigned and may trigger Windows Defender SmartScreen warnings; verify SHA-256 checksums above or install from the Microsoft Store (`https://apps.microsoft.com/detail/9PLT2DMBKMH5`, currently serving `v1.2.3`).
+- Portable downloads are unsigned and may trigger Windows Defender SmartScreen warnings; verify SHA-256 checksums above or install `v1.2.5` from the Microsoft Store (`https://apps.microsoft.com/detail/9PLT2DMBKMH5`).
 - SponsorBlock (`sponsor.ajay.app`, 4-hex SHA-256 prefix) is enabled by default on YouTube and can be toggled off anytime in Controls (`···`).
 - **`F10` WebView2 focus caveat:** When keyboard focus is inside WebView2, `F10` may be handled by the webpage or Windows menu instead of `Form.KeyDown`; clicking the title bar or `···` → `PiP` always toggles Mini PiP.
 - **Custom WinForms control accessibility:** `CinemaBar` and `MenuRow` are custom-painted controls lacking full `TabStop` / keyboard focus rings / Narrator UIA exposure.

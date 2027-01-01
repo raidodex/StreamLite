@@ -29,7 +29,7 @@
 </p>
 
 - **Official Windows release (easiest):** [Install StreamLite from Microsoft Store](https://apps.microsoft.com/detail/9PLT2DMBKMH5) (`Product ID: 9PLT2DMBKMH5`, free). Store-managed updates, isolated MSIX `LocalState` storage, no GitHub update checker, and no global GPU registry edits.
-- **Portable / open-source alternative (`v1.2.5`):** [Scoop (`raidodex/streamlite`)](#install-options) or [GitHub Releases ZIP](https://github.com/raidodex/StreamLite/releases/tag/v1.2.5). Unsigned executable with `%LOCALAPPDATA%\StreamLite\` storage and a manual **Updates** check button. *(Note: Microsoft Store listing currently distributes `v1.2.3` pending Store certification.)*
+- **Portable / open-source alternative (`v1.2.5`):** [Scoop (`raidodex/streamlite`)](#install-options) or [GitHub Releases ZIP](https://github.com/raidodex/StreamLite/releases/tag/v1.2.5). Unsigned executable with `%LOCALAPPDATA%\StreamLite\` storage and a manual **Updates** check button. *(Microsoft Store also serves `v1.2.5`.)*
 
 *Prerequisite:* **Microsoft Edge WebView2 Evergreen Runtime** (pre-installed on Windows 11 and most updated Windows 10 PCs). See [Compatibility & Runtime Requirements](#compatibility-and-limitations).
 
