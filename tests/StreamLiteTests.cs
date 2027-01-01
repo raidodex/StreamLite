@@ -639,13 +639,16 @@ namespace StreamLiteTests
                 IntPtr fgBefore = Native.GetForegroundWindow();
                 var rectBefore = probe.Bounds;
                 bool onOk = Native.SetTopMost(probe.Handle, true, out tmErr);
+                bool onIdem = Native.SetTopMost(probe.Handle, true, out tmErr) && tmErr == 0 && Native.IsTopMost(probe.Handle);
                 bool onState = Native.IsTopMost(probe.Handle);
                 bool noStealOn = (Native.GetForegroundWindow() == fgBefore) || (fgBefore == IntPtr.Zero);
                 bool sameRectOn = probe.Bounds == rectBefore;
                 bool offOk = Native.SetTopMost(probe.Handle, false, out tmErr);
+                bool offIdem = Native.SetTopMost(probe.Handle, false, out tmErr) && tmErr == 0 && !Native.IsTopMost(probe.Handle);
                 bool offState = Native.IsTopMost(probe.Handle);
                 bool sameRectOff = probe.Bounds == rectBefore;
                 AssertTrue(onOk && onState && tmErr == 0, "Native.SetTopMost(hwnd, true) sets WS_EX_TOPMOST cleanly");
+                AssertTrue(onIdem && offIdem, "Native.SetTopMost repeated true/false calls are idempotent with error=0");
                 AssertTrue(noStealOn && sameRectOn, "Native.SetTopMost(hwnd, true) preserves Bounds and does not steal foreground focus");
                 AssertTrue(offOk && !offState && sameRectOff, "Native.SetTopMost(hwnd, false) clears WS_EX_TOPMOST and preserves Bounds");
             }
@@ -671,7 +674,25 @@ namespace StreamLiteTests
                 AssertTrue(cycle1On && cycle1Off && cycle2On && cycle2Off, "Repeated ToggleMiniPip cycles acquire and clear WS_EX_TOPMOST reliably");
             }
 
-            // ControlMenuForm acquires WS_EX_TOPMOST when shown and hides cleanly
+            // Shutdown during active Mini PiP transition exits cleanly without exception
+            bool cleanShutdown = false;
+            IntPtr closedPipHwnd = IntPtr.Zero;
+            using (var slClose = new StreamLiteForm(new AppSettings(), StreamLiteForm.HomeUrl, true, null, null, null))
+            {
+                slClose.ShowInTaskbar = false;
+                slClose.Opacity = 0;
+                slClose.Show();
+                closedPipHwnd = slClose.Handle;
+                var miPipClose = typeof(StreamLiteForm).GetMethod("ToggleMiniPip", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                miPipClose.Invoke(slClose, null);
+                slClose.Close();
+                System.Windows.Forms.Application.DoEvents();
+                cleanShutdown = slClose.IsDisposed && !Native.SetTopMost(closedPipHwnd, false, out tmErr) && tmErr == 1400;
+            }
+            AssertTrue(cleanShutdown, "Closing StreamLiteForm while Mini PiP is active shuts down cleanly and invalidates HWND");
+
+            // ControlMenuForm acquires WS_EX_TOPMOST when shown, clears it on unowned hide,
+            // and never demotes an active topmost Mini PiP owner when opened/hidden.
             using (var menu = new ControlMenuForm())
             {
                 menu.Opacity = 0;
@@ -680,7 +701,27 @@ namespace StreamLiteTests
                 System.Windows.Forms.Application.DoEvents();
                 bool menuTop = Native.IsTopMost(menu.Handle);
                 menu.Hide();
-                AssertTrue(menuTop && !menu.Visible, "ControlMenuForm sets WS_EX_TOPMOST when visible and hides cleanly");
+                System.Windows.Forms.Application.DoEvents();
+                bool menuCleared = !menu.Visible && !Native.IsTopMost(menu.Handle);
+                AssertTrue(menuTop && menuCleared, "ControlMenuForm sets WS_EX_TOPMOST when visible and clears it when hidden");
+            }
+            using (var slOwner = new StreamLiteForm(new AppSettings(), StreamLiteForm.HomeUrl, true, null, null, null))
+            using (var ownedMenu = new ControlMenuForm())
+            {
+                slOwner.ShowInTaskbar = false;
+                slOwner.Opacity = 0;
+                slOwner.Show();
+                var miPipOwned = typeof(StreamLiteForm).GetMethod("ToggleMiniPip", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                miPipOwned.Invoke(slOwner, null);
+                ownedMenu.Opacity = 0;
+                ownedMenu.Location = new System.Drawing.Point(-3200, -3200);
+                ownedMenu.Show(slOwner);
+                System.Windows.Forms.Application.DoEvents();
+                bool bothTop = Native.IsTopMost(slOwner.Handle) && Native.IsTopMost(ownedMenu.Handle);
+                ownedMenu.Hide();
+                System.Windows.Forms.Application.DoEvents();
+                bool ownerStillTop = !ownedMenu.Visible && slOwner.TopMost && Native.IsTopMost(slOwner.Handle);
+                AssertTrue(bothTop && ownerStillTop, "Owned ControlMenuForm keeps Mini PiP owner topmost on open and hide");
             }
 
             Console.WriteLine(string.Format("=== STREAMLITE UNIT + INTEGRATION TESTS: {0} passed, {1} failed ===", _passed, _failed));

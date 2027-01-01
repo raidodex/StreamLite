@@ -932,21 +932,18 @@ namespace StreamLite
             {
                 if (on)
                 {
+                    if (IsTopMost(hWnd)) return true;
+                    // Experimentally verified Windows 11 transition: HWND_NOTOPMOST -> HWND_TOPMOST
+                    // reliably sets WS_EX_TOPMOST (0x8) without moving, resizing, or activating.
+                    if (!SetWindowPos(hWnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags))
+                        lastError = Marshal.GetLastWin32Error();
                     if (!SetWindowPos(hWnd, HWND_TOPMOST, 0, 0, 0, 0, flags))
                         lastError = Marshal.GetLastWin32Error();
-                    if (!IsTopMost(hWnd))
-                    {
-                        // Work around Windows 11 silent no-op where direct HWND_TOPMOST
-                        // returns TRUE without applying WS_EX_TOPMOST on StreamLite HWNDs.
-                        if (!SetWindowPos(hWnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags))
-                            lastError = Marshal.GetLastWin32Error();
-                        if (!SetWindowPos(hWnd, HWND_TOPMOST, 0, 0, 0, 0, flags))
-                            lastError = Marshal.GetLastWin32Error();
-                    }
-                    bool ok = IsTopMost(hWnd);
+                    bool ok = IsWindow(hWnd) && IsTopMost(hWnd);
                     if (ok) lastError = 0;
                     return ok;
                 }
+                if (!IsTopMost(hWnd)) return true;
                 if (!SetWindowPos(hWnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags))
                     lastError = Marshal.GetLastWin32Error();
                 bool cleared = IsWindow(hWnd) && !IsTopMost(hWnd);
@@ -1687,7 +1684,22 @@ namespace StreamLite
         protected override void OnVisibleChanged(EventArgs e)
         {
             base.OnVisibleChanged(e);
-            if (Visible && IsHandleCreated) Native.SetTopMost(Handle, true);
+            if (IsDisposed || !IsHandleCreated) return;
+            var ownerForm = Owner as Form;
+            if (Visible)
+            {
+                Native.SetTopMost(Handle, true);
+                if (ownerForm != null && ownerForm.IsHandleCreated && ownerForm.TopMost && !Native.IsTopMost(ownerForm.Handle))
+                {
+                    Native.SetTopMost(ownerForm.Handle, true);
+                    Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+                }
+            }
+            else if (ownerForm == null || !ownerForm.IsHandleCreated || !ownerForm.TopMost)
+            {
+                // Avoid demoting an active topmost owner (e.g. Mini PiP) via owned-window HWND_NOTOPMOST.
+                Native.SetTopMost(Handle, false);
+            }
         }
 
         protected override void OnPaint(PaintEventArgs e)

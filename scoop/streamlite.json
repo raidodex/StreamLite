@@ -6,7 +6,7 @@
     "architecture": {
         "64bit": {
             "url": "https://github.com/raidodex/StreamLite/releases/download/v1.2.5/StreamLite-v1.2.5-win-x64.zip",
-            "hash": "c386265c2f8e67878a5b808c81f2fcf89e7c57be2eef84877510fd5d1bf6fc0b"
+            "hash": "7dedbf2dd73325b359573a148ad6629f83b4276c7ed70f95ce33686fc553f29c"
         }
     },
     "bin": "StreamLite.exe",
